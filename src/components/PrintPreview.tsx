@@ -1808,13 +1808,13 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
             <div className="relative z-10 flex flex-col min-h-full print:block print:h-auto content-layer">
               {/* HEADER SECTION (hidden in Official Board BISE mode which uses dedicated Objective/Subjective board headers) */}
               {!officialBoardFormat && (
-              <header className="pb-4 mb-4" style={{ fontWeight: 700 }}>
-                <div className="flex justify-between items-center gap-8 mb-6">
+              <header className="pb-2 mb-2" style={{ fontWeight: 700 }}>
+                <div className="flex justify-between items-center gap-4 mb-2">
                   {headerVisibility.logo && (
                     <div className="relative group shrink-0">
                       {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, logo: false }))} className="absolute -top-3 -left-3 p-1.5 bg-red-500 text-white rounded-full z-20 shadow-lg print:hidden hover:bg-red-600 transition-colors"><Trash2 size={12} /></button>}
-                      <div className="w-24 h-24 flex items-center justify-center overflow-hidden">
-                        <img src={paper.headerConfig?.logoUrl} className="w-full h-full object-contain" />
+                      <div className="h-14 w-auto max-w-[120px] flex items-center justify-center overflow-hidden">
+                        <img src={paper.headerConfig?.logoUrl} className="h-full w-auto max-w-full object-contain" />
                       </div>
                     </div>
                   )}
@@ -1822,49 +1822,49 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                     {headerVisibility.schoolName && (
                       <div className="relative group inline-block mx-auto">
                         {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, schoolName: false }))} className="absolute -top-4 -left-8 p-1.5 bg-red-500 text-white rounded-full z-20 shadow-lg print:hidden opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all"><Trash2 size={12} /></button>}
-                        <h1 style={{ fontSize: `${schoolNameSize}px` }} contentEditable={isManualEdit} suppressContentEditableWarning={true} className={`font-black text-slate-900 uppercase tracking-tighter leading-[1] mb-1 outline-none ${isManualEdit ? 'bg-amber-50 rounded p-1 border-dashed border border-amber-300' : ''}`}>
+                        <h1 style={{ fontSize: `${schoolNameSize}px` }} contentEditable={isManualEdit} suppressContentEditableWarning={true} className={`font-black text-slate-900 uppercase tracking-tight leading-[1.05] mb-0.5 outline-none ${isManualEdit ? 'bg-amber-50 rounded p-1 border-dashed border border-amber-300' : ''}`}>
                           {paper.headerConfig?.schoolName || 'Institution Name'}
                         </h1>
                       </div>
                     )}
 
-                    <div className="relative group">
-                      {headerVisibility.examTitle && (
-                        <>
-                          {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, examTitle: false }))} className="absolute -top-2 -left-6 p-1 bg-red-500 text-white rounded-full z-20 shadow-lg print:hidden opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all"><Trash2 size={10} /></button>}
-                          <h2 contentEditable={isManualEdit} suppressContentEditableWarning={true} className={`text-xl font-bold text-slate-700 uppercase tracking-[0.2em] outline-none ${isManualEdit ? 'bg-amber-50 rounded p-1 border-dashed border border-amber-300' : ''}`}>
-                            {paper.headerConfig?.examTitle || 'EXAMINATION'}
-                          </h2>
-                        </>
-                      )}
-                    </div>
+                    {headerVisibility.examTitle && (
+                      <div className="relative group">
+                        {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, examTitle: false }))} className="absolute -top-2 -left-6 p-1 bg-red-500 text-white rounded-full z-20 shadow-lg print:hidden opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all"><Trash2 size={10} /></button>}
+                        <h2 contentEditable={isManualEdit} suppressContentEditableWarning={true} className={`text-sm sm:text-base font-bold text-slate-700 uppercase tracking-[0.18em] leading-tight outline-none ${isManualEdit ? 'bg-amber-50 rounded p-1 border-dashed border border-amber-300' : ''}`}>
+                          {paper.headerConfig?.examTitle || 'EXAMINATION'}
+                        </h2>
+                      </div>
+                    )}
 
-                    <div className="flex justify-center gap-3 mt-3">
-                      {headerVisibility.sessionTag && (
-                        <div className="relative group">
-                          {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, sessionTag: false }))} className="absolute -top-3 -left-4 p-0.5 bg-red-500 text-white rounded-full z-20 print:hidden opacity-0 group-hover:opacity-100"><Trash2 size={8} /></button>}
-                          <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-[10px] font-black uppercase bg-black text-white px-3 py-1 rounded outline-none">SESSION 2024-2025</span>
-                        </div>
-                      )}
-                      {headerVisibility.assessmentTag && (
-                        <div className="relative group">
-                          {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, assessmentTag: false }))} className="absolute -top-3 -left-4 p-0.5 bg-red-500 text-white rounded-full z-20 print:hidden opacity-0 group-hover:opacity-100"><Trash2 size={8} /></button>}
-                          <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-[10px] font-black uppercase border-2 border-black px-3 py-1 rounded outline-none">INTERNAL ASSESSMENT</span>
-                        </div>
-                      )}
-                    </div>
+                    {(headerVisibility.sessionTag || headerVisibility.assessmentTag) && (
+                      <div className="flex justify-center gap-2 mt-1.5">
+                        {headerVisibility.sessionTag && (
+                          <div className="relative group">
+                            {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, sessionTag: false }))} className="absolute -top-3 -left-4 p-0.5 bg-red-500 text-white rounded-full z-20 print:hidden opacity-0 group-hover:opacity-100"><Trash2 size={8} /></button>}
+                            <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-[10px] font-black uppercase bg-black text-white px-2.5 py-0.5 rounded outline-none">SESSION 2024-2025</span>
+                          </div>
+                        )}
+                        {headerVisibility.assessmentTag && (
+                          <div className="relative group">
+                            {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, assessmentTag: false }))} className="absolute -top-3 -left-4 p-0.5 bg-red-500 text-white rounded-full z-20 print:hidden opacity-0 group-hover:opacity-100"><Trash2 size={8} /></button>}
+                            <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-[10px] font-black uppercase border-2 border-black px-2.5 py-0.5 rounded outline-none">INTERNAL ASSESSMENT</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {headerVisibility.marksBox && (
-                    <div className="w-20 h-20 border-2 border-black flex flex-col items-center justify-center shrink-0 rounded-lg relative group">
+                    <div className="w-16 h-16 border-2 border-black flex flex-col items-center justify-center shrink-0 rounded-lg relative group bg-white">
                       {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, marksBox: false }))} className="absolute -top-3 -right-3 p-1 bg-red-500 text-white rounded-full z-20 print:hidden opacity-0 group-hover:opacity-100"><Trash2 size={10} /></button>}
-                      <span className="text-[7px] font-black uppercase text-slate-500 tracking-widest">Total Marks</span>
-                      <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-3xl font-black outline-none">{calculatedTotalMarks}</span>
+                      <span className="text-[7px] font-black uppercase text-slate-500 tracking-wider">Total Marks</span>
+                      <span contentEditable={isManualEdit} suppressContentEditableWarning={true} className="text-2xl font-black leading-none mt-0.5 outline-none">{calculatedTotalMarks}</span>
                     </div>
                   )}
                 </div>
 
                 {headerVisibility.studentInfo && (
-                  <div className="relative group pt-4">
+                  <div className="relative group pt-1">
                     {isManualEdit && <button onClick={() => setHeaderVisibility(v => ({ ...v, studentInfo: false }))} className="absolute -left-6 top-6 text-red-500 opacity-0 group-hover:opacity-100 transition-opacity print:hidden hover:scale-110"><Trash2 size={16} /></button>}
 
                     {studentInfoStyle === 'Grid' ? (
@@ -1959,7 +1959,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                       </div>
                     ) : studentInfoStyle === 'Board' ? (
                       /* CLASSIC BOARD EXAM HEADER */
-                      <div className="border-2 border-black rounded-lg p-3 my-2 bg-slate-50/40">
+                      <div className="border-2 border-black rounded-lg px-3 py-2 my-0.5 bg-slate-50/40">
                         <div className="flex justify-between items-center gap-6">
                           <div className="flex-1 space-y-1.5">
                             <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs">

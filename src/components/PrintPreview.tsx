@@ -7,7 +7,7 @@ import {
   Square, CheckSquare, Check, Columns, Globe, Trash2, Maximize, Ruler, ChevronDown, ChevronUp,
   List, Scissors, Table as TableIcon, MoveVertical, Bold, AlignCenter, Minus, Plus,
   Droplets, Image as ImageIcon, Eye, EyeOff, Palette, Layers, FileInput,
-  CreditCard, UserSquare2, Move, GripHorizontal, GripVertical, Scaling, Hash
+  CreditCard, UserSquare2, Move, GripHorizontal, GripVertical, Scaling, Hash, Award, Sparkles
 } from 'lucide-react';
 import { ExamPaper, Question, PaperSectionConfig, WatermarkType, PaperLayoutMode, getDefaultSectionInstruction, getDefaultSectionInstructionUrdu } from '../types';
 import MathRenderer from './MathRenderer';
@@ -509,6 +509,8 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
   const [pageSize, setPageSize] = useState<'A4' | 'Legal' | 'Letter'>('A4');
   const [pagePadding, setPagePadding] = useState(10); // in mm
   const [canvasScale, setCanvasScale] = useState(1);
+  const [isAutoFit, setIsAutoFit] = useState(true);
+  const canvasViewportRef = useRef<HTMLDivElement | null>(null);
 
   // Student Info Style
   const [studentInfoStyle, setStudentInfoStyle] = useState<'Standard' | 'Grid' | 'Minimal' | 'Board' | 'ModernAcademy'>('Standard');
@@ -522,7 +524,77 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
   const [verticalSpacing, setVerticalSpacing] = useState<number>(2);
   const [questionGap, setQuestionGap] = useState<number>(0);
   const [bilingualInline, setBilingualInline] = useState(true);
-  const [boardExamFormat, setBoardExamFormat] = useState(false); // Default to off as requested
+  const [boardExamFormat, setBoardExamFormat] = useState(false); // Bilingual side-by-side rows
+  const [officialBoardFormat, setOfficialBoardFormat] = useState(false); // Complete Official BISE Board Paper Pattern
+
+  type PrintFormatPreset = 'standard' | 'board_bilingual' | 'official_board' | 'compact_columns' | 'grid_table';
+
+  const activePaperFormat: PrintFormatPreset = useMemo(() => {
+    if (officialBoardFormat) return 'official_board';
+    if (isGridView) return 'grid_table';
+    if (boardExamFormat) return 'board_bilingual';
+    if (layoutMode === 'DoubleColumn') return 'compact_columns';
+    return 'standard';
+  }, [officialBoardFormat, isGridView, boardExamFormat, layoutMode]);
+
+  const applyPaperFormat = (preset: PrintFormatPreset) => {
+    if (preset === 'official_board') {
+      setOfficialBoardFormat(true);
+      setBoardExamFormat(true);
+      setIsGridView(false);
+      setLayoutMode('Standard');
+      setMcqColumns(2);
+    } else if (preset === 'board_bilingual') {
+      setOfficialBoardFormat(false);
+      setBoardExamFormat(true);
+      setIsGridView(false);
+      setLayoutMode('Standard');
+      setStudentInfoStyle('Board');
+      setMcqColumns(2);
+    } else if (preset === 'compact_columns') {
+      setOfficialBoardFormat(false);
+      setBoardExamFormat(false);
+      setIsGridView(false);
+      setLayoutMode('DoubleColumn');
+      setLayoutTarget('All');
+    } else if (preset === 'grid_table') {
+      setOfficialBoardFormat(false);
+      setBoardExamFormat(false);
+      setIsGridView(true);
+      setLayoutMode('Standard');
+    } else {
+      setOfficialBoardFormat(false);
+      setBoardExamFormat(false);
+      setIsGridView(false);
+      setLayoutMode('Standard');
+    }
+  };
+
+  // Responsive auto-fit scaling for mobile, tablet, and narrow screens
+  useEffect(() => {
+    if (!isAutoFit) return;
+    const updateScale = () => {
+      const container = canvasViewportRef.current;
+      if (!container) return;
+      const availableWidth = container.clientWidth - (window.innerWidth < 640 ? 20 : 48);
+      // 210mm ~ 794px, 216mm ~ 816px at 96dpi
+      const targetPaperPx = pageSize === 'A4' ? 794 : 816;
+      if (availableWidth > 0 && availableWidth < targetPaperPx) {
+        const fitted = Math.max(0.35, Math.min(1, Math.floor((availableWidth / targetPaperPx) * 100) / 100));
+        setCanvasScale(fitted);
+      } else {
+        setCanvasScale(1);
+      }
+    };
+    updateScale();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScale) : null;
+    if (observer && canvasViewportRef.current) observer.observe(canvasViewportRef.current);
+    window.addEventListener('resize', updateScale);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [isAutoFit, pageSize]);
   const [matchColumnFontSize, setMatchColumnFontSize] = useState<number>(16); // Default 16pt for Match Columns and item pairs
   const [matchEmptyLines, setMatchEmptyLines] = useState<number>(0);
   const [matchColumnMinHeight, setMatchColumnMinHeight] = useState<number>(44); // Default 44px min cell height
@@ -911,41 +983,81 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
       const paperTitleUr = isObj ? 'سوالیہ پرچہ : 1 (معروضی طرز)' : 'پرچہ : 1 (انشائیہ طرز)';
 
       return (
-        <div className="w-full border-b-2 border-black pb-4 mb-4 font-bold text-black text-sm relative group break-inside-avoid animate-fade-in">
-          {/* Roll Number Row */}
-          <div className="flex justify-between items-center mb-3">
-            <div className="flex items-baseline gap-1 text-[11px]">
-              <span>(تعلیمی سیشن 2020-2022 تا 2023-2025)</span>
+        <div className="w-full border-b-2 border-black pb-3 mb-4 font-bold text-black text-sm relative group break-inside-avoid animate-fade-in">
+          {/* Institution / Board Banner */}
+          {(headerVisibility.schoolName || headerVisibility.logo) && (
+            <div className="flex items-center justify-center gap-3 pb-2.5 mb-2.5 border-b border-black/30">
+              {headerVisibility.logo && paper.headerConfig?.logoUrl && (
+                <img src={paper.headerConfig.logoUrl} className="w-12 h-12 object-contain shrink-0" />
+              )}
+              <div className="text-center">
+                {headerVisibility.schoolName && (
+                  <h1
+                    style={{ fontSize: `${Math.min(schoolNameSize, 26)}px` }}
+                    contentEditable={isManualEdit}
+                    suppressContentEditableWarning
+                    className="font-black uppercase tracking-tight leading-tight text-black outline-none"
+                  >
+                    {paper.headerConfig?.schoolName || 'BOARD OF INTERMEDIATE & SECONDARY EDUCATION'}
+                  </h1>
+                )}
+                {headerVisibility.examTitle && (
+                  <div
+                    contentEditable={isManualEdit}
+                    suppressContentEditableWarning
+                    className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-700 mt-0.5 outline-none"
+                  >
+                    {paper.headerConfig?.examTitle || 'ANNUAL EXAMINATION'}
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="flex items-baseline gap-1 flex-row-reverse text-[11px]">
-              <span>رول نمبر</span>
-              <span className="border-b border-dotted border-black flex-1 min-w-[150px] h-4"></span>
-              <span>(امیدوار خود پُر کرے)</span>
+          )}
+
+          {/* Roll Number & Session Row */}
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-2.5">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-bold text-slate-700" contentEditable={isManualEdit} suppressContentEditableWarning>
+                {paper.examDate ? `Date: ${paper.examDate}` : '(Annual / Test Session)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="font-black uppercase text-[10px]">Roll No:</span>
+              <div className="grid grid-cols-6 border border-black divide-x divide-black h-6 w-32 bg-white">
+                {Array.from({ length: 6 }).map((_, rIdx) => (
+                  <div key={rIdx} className="h-full" />
+                ))}
+              </div>
+              <span dir="rtl" className="font-urdu text-[11px]">(امیدوار خود پُر کرے)</span>
             </div>
           </div>
 
           {/* Main Details Grid */}
-          <div dir="ltr" className={`${languageMode === 'Bilingual' ? 'grid grid-cols-3' : 'grid grid-cols-2'} gap-y-2 border-t border-b border-black py-2`}>
+          <div dir="ltr" className={`${languageMode === 'Bilingual' ? 'grid grid-cols-3' : 'grid grid-cols-2'} gap-y-2 border-t-2 border-b-2 border-black py-2 px-1`}>
             {/* Left Side: English Info */}
-            {showEnglish && <div className="flex flex-col gap-1 text-[11px] text-left">
-              <div className="font-black" contentEditable suppressContentEditableWarning>{subNameEn}</div>
-              <div contentEditable suppressContentEditableWarning>{paperTitleEn}</div>
-              <div>Time Allowed: <span contentEditable suppressContentEditableWarning>{timeAllowedEn}</span></div>
-              <div>Maximum Marks: <span contentEditable suppressContentEditableWarning>{marksEn}</span></div>
+            {showEnglish && <div className="flex flex-col gap-0.5 text-[11px] text-left">
+              <div className="font-black uppercase" contentEditable={isManualEdit} suppressContentEditableWarning>{subNameEn}</div>
+              <div contentEditable={isManualEdit} suppressContentEditableWarning>{paperTitleEn}</div>
+              <div>Time Allowed: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{timeAllowedEn}</span></div>
+              <div>Maximum Marks: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{marksEn}</span></div>
             </div>}
 
-            {/* Middle Side: Group Info */}
+            {/* Middle Side: Class & Group Info */}
             <div className="flex flex-col items-center justify-center text-center text-[11px]">
-              <div className="font-black border border-black px-2 py-0.5 rounded" contentEditable suppressContentEditableWarning>024-1st Annual - ({paper.classLevel || '9th Class'})</div>
-              <div className="mt-1" contentEditable suppressContentEditableWarning>(پہلا گروپ)</div>
+              <div className="font-black border-2 border-black px-2.5 py-0.5 rounded uppercase" contentEditable={isManualEdit} suppressContentEditableWarning>
+                {paper.classLevel || '9th Class'}
+              </div>
+              <div className="mt-1 font-urdu font-bold" contentEditable={isManualEdit} suppressContentEditableWarning>
+                {paper.testType || '(پہلا گروپ)'}
+              </div>
             </div>
 
             {/* Right Side: Urdu Info */}
-            {showUrdu && <div dir="rtl" className="flex flex-col gap-1 text-[11px] text-right font-urdu items-end">
-              <div className="font-black" contentEditable suppressContentEditableWarning>{subNameUr}</div>
-              <div contentEditable suppressContentEditableWarning>{paperTitleUr}</div>
-              <div>وقت: <span contentEditable suppressContentEditableWarning>{timeAllowedUr}</span></div>
-              <div>کل نمبر: <span contentEditable suppressContentEditableWarning>{marksUr}</span></div>
+            {showUrdu && <div dir="rtl" className="flex flex-col gap-0.5 text-[11px] text-right font-urdu items-end">
+              <div className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{subNameUr}</div>
+              <div contentEditable={isManualEdit} suppressContentEditableWarning>{paperTitleUr}</div>
+              <div>وقت: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{timeAllowedUr}</span></div>
+              <div>کل نمبر: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{marksUr}</span></div>
             </div>}
           </div>
         </div>
@@ -970,7 +1082,16 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
 
         {/* PAGE BREAK (only if printing both parts) */}
         {printViewMode === 'both' && objectiveSections.length > 0 && subjectiveSections.length > 0 && (
-          <div className="page-break break-before-page" style={{ pageBreakBefore: 'always', contentVisibility: 'auto' }} />
+          <>
+            <div className="print:hidden my-6 flex items-center gap-3 text-slate-400 select-none">
+              <div className="flex-1 border-t-2 border-dashed border-indigo-200" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 flex items-center gap-1.5">
+                <Scissors size={12} /> Page Break — Subjective Paper Starts Here
+              </span>
+              <div className="flex-1 border-t-2 border-dashed border-indigo-200" />
+            </div>
+            <div className="page-break break-before-page" style={{ pageBreakBefore: 'always', contentVisibility: 'auto' }} />
+          </>
         )}
 
         {/* SUBJECTIVE PORTION */}
@@ -1169,6 +1290,8 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
           #exam-paper-container td { display: table-cell !important; }
 
           .screen-scale-wrapper {
+            width: auto !important;
+            height: auto !important;
             transform: none !important;
           }
         }
@@ -1192,120 +1315,155 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
         }
       `}</style>
 
-      {/* TOP TOOLBAR — compact and collapsible, like the editor sidebar */}
-      <header className="bg-[#0F172A] border-b border-slate-800 text-white shrink-0 z-50 print:hidden shadow-md px-3 sm:px-5 py-2 sm:py-3">
+      {/* TOP TOOLBAR — Responsive, Intuitive & Attractive */}
+      <header className="bg-gradient-to-r from-[#0F172A] via-[#131C35] to-[#0F172A] border-b border-slate-800 text-white shrink-0 z-50 print:hidden shadow-lg px-3 sm:px-5 py-2.5 sm:py-3">
         {/* Row 1: Branding + Actions */}
-        <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-2.5">
           {/* Left: Branding & Exit */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             {!isEmbedded && (
-              <button onClick={onClose} className="text-slate-400 hover:text-white p-2 hover:bg-slate-800 rounded-lg transition-colors">
-                <X size={22} />
+              <button onClick={onClose} className="text-slate-300 hover:text-white p-2 bg-slate-800/70 hover:bg-slate-700 rounded-xl transition-colors border border-slate-700/70" title="Back">
+                <X size={20} />
               </button>
             )}
-            <div className="flex flex-col">
-              <span className="font-black text-sm sm:text-lg tracking-wide text-white">Print Preview</span>
-              <span className="text-[11px] text-indigo-400 font-bold uppercase tracking-widest">{pageSize} Mode</span>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-black text-sm sm:text-base tracking-wide text-white truncate">Print Preview</span>
+                <span className="hidden xs:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  {pageSize}
+                </span>
+              </div>
+              <span className="text-[10px] sm:text-[11px] text-slate-400 font-semibold truncate">
+                {activePaperFormat === 'official_board' ? 'Official Board (BISE)' : activePaperFormat === 'board_bilingual' ? 'Board Bilingual' : activePaperFormat === 'compact_columns' ? '2-Column Compact' : activePaperFormat === 'grid_table' ? 'Grid Table' : 'Standard Format'} &bull; {calculatedTotalMarks} Marks
+              </span>
             </div>
           </div>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-1 bg-slate-900/40 border border-slate-700 rounded-lg px-2 py-2">
-              <button onClick={() => setCanvasScale(s => Math.max(0.6, Math.round((s - 0.1) * 10) / 10))} className="p-2 rounded hover:bg-slate-800 text-slate-300" title="Zoom out">
-                <Minus size={16} />
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-900/60 border border-slate-700/80 rounded-xl px-1.5 py-1">
+              <button
+                onClick={() => { setIsAutoFit(false); setCanvasScale(s => Math.max(0.4, Math.round((s - 0.1) * 10) / 10)); }}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 transition-colors"
+                title="Zoom out"
+              >
+                <Minus size={14} />
               </button>
-              <span className="w-12 text-center text-xs font-black text-slate-200 tabular-nums">{Math.round(canvasScale * 100)}%</span>
-              <button onClick={() => setCanvasScale(s => Math.min(1.6, Math.round((s + 0.1) * 10) / 10))} className="p-2 rounded hover:bg-slate-800 text-slate-300" title="Zoom in">
-                <Plus size={16} />
+              <span className="w-10 text-center text-[11px] font-black text-slate-200 tabular-nums">{Math.round(canvasScale * 100)}%</span>
+              <button
+                onClick={() => { setIsAutoFit(false); setCanvasScale(s => Math.min(1.6, Math.round((s + 0.1) * 10) / 10)); }}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 transition-colors"
+                title="Zoom in"
+              >
+                <Plus size={14} />
               </button>
-              <button onClick={() => setCanvasScale(1)} className="ml-1 px-2 py-1.5 rounded hover:bg-slate-800 text-[11px] font-black text-slate-300 uppercase tracking-widest" title="Reset zoom">
-                100
+              <button
+                onClick={() => setIsAutoFit(v => !v)}
+                className={`ml-0.5 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${isAutoFit ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 text-slate-300'}`}
+                title="Auto-fit paper to screen"
+              >
+                Fit
               </button>
             </div>
-            <button onClick={() => setIsManualEdit(!isManualEdit)} className={`p-2.5 rounded-lg transition-colors ${isManualEdit ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'}`} title="Edit Mode">
-              <Edit3 size={20} />
+            <button
+              onClick={() => setIsManualEdit(!isManualEdit)}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold transition-all border ${isManualEdit ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-md shadow-amber-500/20' : 'bg-slate-900/60 border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800'}`}
+              title="Click text on paper to edit directly"
+            >
+              <Edit3 size={16} />
+              <span className="hidden lg:inline">{isManualEdit ? 'Editing' : 'Edit Text'}</span>
             </button>
             <button
               onClick={() => setShowAllTools(v => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all border ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${
                 showAllTools
                   ? 'bg-indigo-600 border-indigo-400 text-white shadow-md'
                   : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
               }`}
-              title={showAllTools ? 'Switch to Compact Toolbar' : 'Show All Toolbar Options'}
+              title={showAllTools ? 'Hide Advanced Options' : 'Show All Formatting Options'}
             >
-              <SlidersHorizontal size={16} className={showAllTools ? 'text-white' : 'text-indigo-400'} />
-              <span className="hidden md:inline">{showAllTools ? 'Less Tools' : 'All Options'}</span>
+              <SlidersHorizontal size={15} className={showAllTools ? 'text-white' : 'text-indigo-400'} />
+              <span className="hidden md:inline">{showAllTools ? 'Less' : 'More'}</span>
               {showAllTools ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
-            <button onClick={() => setIsToolbarOpen(v => !v)} className="p-2.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800" title={isToolbarOpen ? 'Close preview controls' : 'Open preview controls'} aria-label={isToolbarOpen ? 'Close preview controls' : 'Open preview controls'}>
-              {isToolbarOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+            <button onClick={() => setIsToolbarOpen(v => !v)} className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 border border-transparent hover:border-slate-700" title={isToolbarOpen ? 'Collapse controls' : 'Expand controls'} aria-label={isToolbarOpen ? 'Collapse controls' : 'Expand controls'}>
+              {isToolbarOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
-            <button onClick={handlePrint} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-indigo-900/50 transition-all active:scale-95">
-              <Printer size={18} /> <span className="hidden sm:inline">Print</span> PDF
+            <button onClick={handlePrint} className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white px-3.5 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-indigo-900/50 transition-all active:scale-95">
+              <Printer size={17} /> <span className="hidden sm:inline">Print / PDF</span>
             </button>
           </div>
         </div>
 
-        {/* Controls: Compact Primary Row + Expandable Advanced Options */}
+        {/* Controls: One-Click Format Switcher + Essential Controls + Expandable Advanced Options */}
         {isToolbarOpen && (
-          <div className="space-y-2">
-            {/* Primary Essential Controls Row */}
+          <div className="space-y-2.5 pt-1">
+            {/* Row 2: One-Click Paper Format Presets */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 shrink-0 hidden sm:inline">Paper Format:</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {[
+                  { id: 'standard', label: 'Standard', icon: FileText, desc: 'Clean school exam layout' },
+                  { id: 'board_bilingual', label: 'Board Bilingual', icon: Columns, desc: 'Side-by-side EN/UR rows' },
+                  { id: 'official_board', label: 'Official Board (BISE)', icon: Award, desc: 'Full Board Objective + Subjective pattern', badge: 'NEW' },
+                  { id: 'compact_columns', label: '2-Column', icon: Layout, desc: 'Space-saving 2-column print' },
+                  { id: 'grid_table', label: 'Grid Table', icon: TableIcon, desc: 'Structured table format' }
+                ].map((preset) => {
+                  const Icon = preset.icon;
+                  const isActive = activePaperFormat === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      onClick={() => applyPaperFormat(preset.id as PrintFormatPreset)}
+                      title={preset.desc}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                        isActive
+                          ? preset.id === 'official_board'
+                            ? 'bg-gradient-to-r from-amber-500 to-orange-500 border-amber-300 text-slate-950 shadow-md shadow-amber-500/20'
+                            : 'bg-indigo-600 border-indigo-400 text-white shadow-md shadow-indigo-600/25'
+                          : 'bg-slate-800/70 border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800 hover:border-slate-600'
+                      }`}
+                    >
+                      <Icon size={14} />
+                      <span>{preset.label}</span>
+                      {preset.badge && !isActive && (
+                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">{preset.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Row 3: Primary Essential Controls */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* 1. Language & Layout */}
-              <div className="flex items-center gap-2 px-3 py-2 bg-slate-800/50 rounded-lg border border-slate-700">
-                <select value={languageMode} onChange={e => setLanguageMode(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-black text-white outline-none w-24">
+              {/* 1. Language, View & Page Size */}
+              <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 bg-slate-800/60 rounded-xl border border-slate-700/80">
+                <select value={languageMode} onChange={e => setLanguageMode(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-bold text-white outline-none cursor-pointer pr-1">
                   <option value="Bilingual">Bilingual</option>
-                  <option value="English">English</option>
-                  <option value="Urdu">Urdu</option>
+                  <option value="English">English Only</option>
+                  <option value="Urdu">Urdu Only</option>
                 </select>
-                <div className="w-px h-5 bg-slate-700"></div>
-                <select value={printViewMode} onChange={e => setPrintViewMode(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-black text-white outline-none w-28" title="View Filter">
+                <div className="w-px h-4 bg-slate-700"></div>
+                <select value={printViewMode} onChange={e => setPrintViewMode(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-bold text-white outline-none cursor-pointer pr-1" title="Paper Portion">
                   <option value="both">Full Paper</option>
                   <option value="objective">Objective Only</option>
-                  <option value="subjective">Essay Type Only</option>
+                  <option value="subjective">Subjective Only</option>
                 </select>
-                <div className="w-px h-5 bg-slate-700"></div>
-                <select value={layoutTarget} onChange={e => setLayoutTarget(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-black text-indigo-300 outline-none w-24" title="Layout Mode Target">
-                  <option value="All">All Paper</option>
-                  <option value="Objective">Objective</option>
-                  <option value="Subjective">Subjective</option>
-                </select>
-                <button
-                  onClick={() => setLayoutMode(m => m === 'DoubleColumn' ? 'Standard' : 'DoubleColumn')}
-                  className={`p-2 rounded ${layoutMode === 'DoubleColumn' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  title={layoutMode === 'DoubleColumn' ? 'Double Column Layout' : 'Single Column Layout'}
-                >
-                  <Columns size={18} />
-                </button>
-                <button onClick={() => setIsGridView(!isGridView)} className={`p-2 rounded ${isGridView ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`} title="Grid Table Mode">
-                  <TableIcon size={18} />
-                </button>
-                <button
-                  onClick={() => setShowQuestionMarks(v => {
-                    const next = !v;
-                    onShowQuestionMarksChange?.(next);
-                    return next;
-                  })}
-                  className={`p-2 rounded ${showQuestionMarks ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}
-                  title={showQuestionMarks ? 'Hide marks on each question' : 'Show marks on each question'}
-                >
-                  <Hash size={18} />
-                </button>
-                <select value={pageSize} onChange={e => setPageSize(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-black text-white outline-none w-20">
+                <div className="w-px h-4 bg-slate-700"></div>
+                <select value={pageSize} onChange={e => setPageSize(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-bold text-indigo-300 outline-none cursor-pointer">
                   <option value="A4">A4</option>
                   <option value="Legal">Legal</option>
                   <option value="Letter">Letter</option>
                 </select>
               </div>
 
-              {/* 2. Font Size Controls with direct input */}
-              <div className="flex items-center gap-2 px-3 py-2 bg-slate-800/50 rounded-lg border border-slate-700">
+              {/* 2. Font Size Controls */}
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800/60 rounded-xl border border-slate-700/80">
                 <select
                   value={textSizeMode}
                   onChange={e => setTextSizeMode(e.target.value as any)}
-                  className="print-preview-select bg-transparent text-xs font-black text-white outline-none w-24 sm:w-28"
+                  className="print-preview-select bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
                 >
                   <option value="English">Q (English)</option>
                   <option value="Urdu">Q (Urdu)</option>
@@ -1314,33 +1472,48 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                   <option value="OptionLabel">A/B/C</option>
                   <option value="Header">Header</option>
                 </select>
-                <div className="w-px h-5 bg-slate-700"></div>
+                <div className="w-px h-4 bg-slate-700"></div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => adjustFontSize(-1)} className="p-1.5 bg-slate-700 rounded hover:bg-slate-600 text-white"><Minus size={14} /></button>
+                  <button onClick={() => adjustFontSize(-1)} className="p-1 bg-slate-700/80 rounded-lg hover:bg-slate-600 text-white"><Minus size={13} /></button>
                   <input
                     type="number"
                     value={activeFontSizeDisplay}
                     onChange={e => setFontSizeDirectly(parseInt(e.target.value))}
-                    className="w-12 text-center text-xs font-bold text-indigo-300 bg-slate-900/60 border border-slate-600 rounded px-1 py-1 outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-10 text-center text-xs font-bold text-indigo-300 bg-slate-900/70 border border-slate-600 rounded-lg px-1 py-0.5 outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     min={8}
                     max={64}
                   />
-                  <span className="text-[10px] text-slate-500 font-bold">px</span>
-                  <button onClick={() => adjustFontSize(1)} className="p-1.5 bg-slate-700 rounded hover:bg-slate-600 text-white"><Plus size={14} /></button>
+                  <span className="text-[10px] text-slate-400 font-bold">px</span>
+                  <button onClick={() => adjustFontSize(1)} className="p-1 bg-slate-700/80 rounded-lg hover:bg-slate-600 text-white"><Plus size={13} /></button>
                 </div>
               </div>
 
-              {/* 3. Header Design Style */}
-              <div className="flex items-center gap-1 bg-slate-900/80 border border-slate-700 rounded-lg px-2 py-1.5">
-                <UserSquare2 size={16} className="text-indigo-400 shrink-0" />
-                <select value={studentInfoStyle} onChange={e => setStudentInfoStyle(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-bold text-slate-200 outline-none">
-                  <option value="ModernAcademy">Header: Modern Academy</option>
-                  <option value="Standard">Header: Dotted</option>
-                  <option value="Grid">Header: Boxed</option>
-                  <option value="Minimal">Header: Minimal</option>
-                  <option value="Board">Header: Board</option>
-                </select>
-              </div>
+              {/* 3. Header Design Style (when using standard school header) */}
+              {!officialBoardFormat && (
+                <div className="flex items-center gap-1.5 bg-slate-800/60 border border-slate-700/80 rounded-xl px-2.5 py-1.5">
+                  <UserSquare2 size={15} className="text-indigo-400 shrink-0" />
+                  <select value={studentInfoStyle} onChange={e => setStudentInfoStyle(e.target.value as any)} className="print-preview-select bg-transparent text-xs font-bold text-slate-200 outline-none cursor-pointer">
+                    <option value="ModernAcademy">Header: Modern Academy</option>
+                    <option value="Standard">Header: Dotted</option>
+                    <option value="Grid">Header: Boxed</option>
+                    <option value="Minimal">Header: Minimal</option>
+                    <option value="Board">Header: Board</option>
+                  </select>
+                </div>
+              )}
+
+              {/* 4. Quick Toggles: Marks & Student Lines */}
+              <button
+                onClick={() => setShowQuestionMarks(v => {
+                  const next = !v;
+                  onShowQuestionMarksChange?.(next);
+                  return next;
+                })}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap transition-all ${showQuestionMarks ? 'bg-indigo-600/25 border-indigo-500/60 text-indigo-200' : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-white'}`}
+                title={showQuestionMarks ? 'Hide marks on each question' : 'Show marks on each question'}
+              >
+                <Hash size={14} /> Marks
+              </button>
 
               {/* 4. Student Write-in Lines Toggle with Line Space control */}
               <button
@@ -1434,38 +1607,29 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                 </div>
               )}
 
-              <button onClick={() => setBoardExamFormat(p => !p)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-[11px] font-bold uppercase whitespace-nowrap transition-all ${boardExamFormat ? 'bg-amber-600/30 border-amber-500/50 text-amber-300' : 'bg-transparent border-slate-700 text-slate-400 hover:text-amber-300'}`} title="Pakistani Board Exam Format (Bilingual side-by-side rows)">
-                <FileText size={16} /> Board Format
-              </button>
-
-              <button
-                onClick={() => setShowAllTools(v => !v)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-[11px] font-bold uppercase whitespace-nowrap transition-all ${
-                  showAllTools
-                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-md'
-                    : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-indigo-300 hover:text-white'
-                }`}
-                title="Toggle all fine-tuning toolbar options"
-              >
-                <SlidersHorizontal size={15} /> {showAllTools ? 'Less Tools' : 'All Options'}
-                {showAllTools ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
             </div>
 
             {/* Extended / All Options Toolbar (Revealed when showAllTools is true) */}
             {showAllTools && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 animate-fade-in">
+              <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-800/80 animate-fade-in">
                 {/* 1. Print & Output Modes */}
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800/50 rounded-lg border border-slate-700">
-                  <button onClick={() => setPrintBubbleSheet(!printBubbleSheet)} className={`flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${printBubbleSheet ? 'bg-emerald-600/20 border-emerald-600/50 text-emerald-400' : 'bg-transparent border-slate-700 text-slate-400'}`}>
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800/60 rounded-xl border border-slate-700/80">
+                  <button onClick={() => setPrintBubbleSheet(!printBubbleSheet)} className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${printBubbleSheet ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300' : 'bg-transparent border-slate-700 text-slate-400 hover:text-white'}`}>
                     <Grid3X3 size={14} /> OMR
                   </button>
-                  <button onClick={() => setPrintAnswerKey(!printAnswerKey)} className={`flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${printAnswerKey ? 'bg-emerald-600/20 border-emerald-600/50 text-emerald-400' : 'bg-transparent border-slate-700 text-slate-400'}`}>
+                  <button onClick={() => setPrintAnswerKey(!printAnswerKey)} className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${printAnswerKey ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300' : 'bg-transparent border-slate-700 text-slate-400 hover:text-white'}`}>
                     <CheckSquare size={14} /> Key
                   </button>
-                  <button onClick={() => setSeparateSubjective(!separateSubjective)} className={`flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${separateSubjective ? 'bg-indigo-600/20 border-indigo-600/50 text-indigo-400' : 'bg-transparent border-slate-700 text-slate-400'}`} title="Print Subjective Part on Separate Page">
+                  <button onClick={() => setSeparateSubjective(!separateSubjective)} className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold uppercase whitespace-nowrap transition-all ${separateSubjective ? 'bg-indigo-600/25 border-indigo-500/60 text-indigo-300' : 'bg-transparent border-slate-700 text-slate-400 hover:text-white'}`} title="Print Subjective Part on Separate Page">
                     <Layers size={14} /> Split
                   </button>
+                  {layoutMode === 'DoubleColumn' && !isGridView && !officialBoardFormat && (
+                    <select value={layoutTarget} onChange={e => setLayoutTarget(e.target.value as any)} className="print-preview-select bg-slate-900 text-indigo-300 text-[10px] font-bold rounded-lg px-2 py-1 border border-slate-700 outline-none" title="2-Column Target">
+                      <option value="All">2-Col: All</option>
+                      <option value="Objective">2-Col: Objective</option>
+                      <option value="Subjective">2-Col: Subjective</option>
+                    </select>
+                  )}
                 </div>
 
                 {/* 2. Typography, Font Selection & Borders */}
@@ -1539,8 +1703,15 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
       </header>
 
       {/* PAPER CANVAS */}
-      <main className="flex-1 overflow-y-auto bg-gray-100 p-4 sm:p-8 flex justify-center custom-scrollbar scroll-smooth print:p-0 print:overflow-visible print:h-auto print:block relative">
-        <div className="screen-scale-wrapper transition-transform" style={{ transform: `scale(${canvasScale})`, transformOrigin: 'top center' }}>
+      <main ref={canvasViewportRef} className="flex-1 overflow-auto bg-slate-200/80 p-2 sm:p-6 md:p-8 custom-scrollbar scroll-smooth print:p-0 print:overflow-visible print:h-auto print:block relative">
+        <div
+          className="screen-scale-wrapper mx-auto transition-transform print:w-auto print:h-auto"
+          style={{
+            width: `${(pageSize === 'A4' ? 794 : 816) * canvasScale}px`,
+            transform: `scale(${canvasScale})`,
+            transformOrigin: 'top left'
+          }}
+        >
           <div
             id="exam-paper-container"
             className={`preview-paper preview-subjective-bold ${boldAllText ? 'preview-bold-all' : ''} ${!objectiveBold ? 'preview-objective-regular' : ''} bg-white relative transition-all origin-top min-h-[297mm] mx-auto print:min-h-0 print:h-auto print:w-full print:mx-0 print:bg-white shadow-[0_20px_60px_rgba(15,23,42,0.18)] ring-1 ring-black/5 ${isManualEdit ? 'ring-1 ring-amber-500 ring-dashed' : ''}`}
@@ -1585,7 +1756,8 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
             )}
 
             <div className="relative z-10 flex flex-col min-h-full print:block print:h-auto content-layer">
-              {/* HEADER SECTION (unchanged) */}
+              {/* HEADER SECTION (hidden in Official Board BISE mode which uses dedicated Objective/Subjective board headers) */}
+              {!officialBoardFormat && (
               <header className="pb-4 mb-4" style={{ fontWeight: 700 }}>
                 <div className="flex justify-between items-center gap-8 mb-6">
                   {headerVisibility.logo && (
@@ -1784,6 +1956,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                   </div>
                 )}
               </header>
+              )}
 
               {/* REVISED BUBBLE SHEET: COLUMN WISE COUNTING */}
               {printBubbleSheet && objectiveSections.length > 0 && (
@@ -1820,7 +1993,10 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                 </div>
               )}
 
-              {/* COMBINED WRAPPER FOR GLOBAL COLUMNS */}
+              {/* COMBINED WRAPPER FOR GLOBAL COLUMNS OR OFFICIAL BOARD BISE PATTERN */}
+              {officialBoardFormat ? (
+                renderBoardLayout()
+              ) : (
               <div className={`${layoutMode === 'DoubleColumn' && layoutTarget === 'All' && !isGridView ? 'columns-2 gap-8' : ''}`}>
                 {/* PART I: OBJECTIVE */}
               {objectiveSections.length > 0 && (
@@ -1928,6 +2104,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
               )}
 
               </div>
+              )}
               {/* TEACHER COPY ANSWER KEY (Inline Logic) */}
               {printAnswerKey && mcqsCount > 0 && (
                 <div className="mt-8 p-6 border-t-[3px] border-black bg-slate-50/50 break-inside-avoid rounded-2xl">

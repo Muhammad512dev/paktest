@@ -521,6 +521,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
   // MCQ Grid Controls: Default 2 columns for Board format / Bilingual mode, otherwise 4
   const [mcqColumns, setMcqColumns] = useState<number>(languageMode === 'Bilingual' ? 2 : 4);
   const [vocabGridCols, setVocabGridCols] = useState<number>(4);
+  const [questionGridCols, setQuestionGridCols] = useState<number>(1);
   const [verticalSpacing, setVerticalSpacing] = useState<number>(2);
   const [questionGap, setQuestionGap] = useState<number>(0);
   const [bilingualInline, setBilingualInline] = useState(true);
@@ -743,8 +744,32 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
     ));
   };
 
+  const isParagraphOrLongQuestion = (q: Question, sec: PaperSectionConfig): boolean => {
+    const override = (q as any).colsOverride;
+    if (typeof override === 'number') return override === 1;
+    if (sec.hasParts || isLongQuestionSection(sec)) return true;
+    const t = String(q.type || '').toLowerCase();
+    if (
+      t.includes('long') || t.includes('essay') || t.includes('paragraph') ||
+      t.includes('translat') || t.includes('comprehension') || t.includes('letter') ||
+      t.includes('story') || t.includes('application') || t.includes('dialogue') ||
+      t.includes('summary') || t === 'match columns'
+    ) {
+      return true;
+    }
+    if (parseComprehensionText(q.text || '').isComprehension || parseComprehensionText(q.textUrdu || '').isComprehension) {
+      return true;
+    }
+    const plainEn = (q.text || '').replace(/<[^>]+>/g, '').trim();
+    const plainUr = (q.textUrdu || '').replace(/<[^>]+>/g, '').trim();
+    return plainEn.length > 140 || plainUr.length > 140;
+  };
+
   const getSectionGridCols = (sec: PaperSectionConfig): number => {
     if (sectionColsOverrides[sec.id]) return sectionColsOverrides[sec.id];
+    if (questionGridCols > 1 && !sec.hasParts && !isLongQuestionSection(sec) && sec.questionType !== 'Match Columns') {
+      return questionGridCols;
+    }
     if (sec.questionsPerLine) return 2;
     const isVocab = isVocabQuestionType(sec.questionType);
     const isBlanks = isBlanksOrMissingType(sec.questionType);
@@ -1015,14 +1040,17 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
           )}
 
           {/* Roll Number & Session Row */}
-          <div className="flex flex-wrap justify-between items-center gap-2 mb-2.5">
+          <div dir={languageMode === 'Urdu' ? 'rtl' : 'ltr'} className="flex flex-wrap justify-between items-center gap-2 mb-2.5">
             <div className="flex items-center gap-1.5 text-[11px]">
-              <span className="font-bold text-slate-700" contentEditable={isManualEdit} suppressContentEditableWarning>
-                {paper.examDate ? `Date: ${paper.examDate}` : '(Annual / Test Session)'}
+              <span className={`font-bold text-slate-700 ${languageMode === 'Urdu' ? 'font-urdu' : ''}`} contentEditable={isManualEdit} suppressContentEditableWarning>
+                {paper.examDate
+                  ? (languageMode === 'Urdu' ? `تاریخ: ${paper.examDate}` : `Date: ${paper.examDate}`)
+                  : (languageMode === 'Urdu' ? '(سالانہ / ٹیسٹ سیشن)' : '(Annual / Test Session)')}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="font-black uppercase text-[10px]">Roll No:</span>
+            <div dir="ltr" className="flex items-center gap-2 text-[11px]">
+              {languageMode !== 'Urdu' && <span className="font-black uppercase text-[10px]">Roll No:</span>}
+              {languageMode === 'Urdu' && <span dir="rtl" className="font-urdu font-black text-xs">رول نمبر:</span>}
               <div className="grid grid-cols-6 border border-black divide-x divide-black h-6 w-32 bg-white">
                 {Array.from({ length: 6 }).map((_, rIdx) => (
                   <div key={rIdx} className="h-full" />
@@ -1042,8 +1070,8 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
               <div>Maximum Marks: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{marksEn}</span></div>
             </div>}
 
-            {/* Middle Side: Class & Group Info */}
-            <div className="flex flex-col items-center justify-center text-center text-[11px]">
+            {/* Middle (or Left in Urdu-only): Class & Group Info */}
+            <div className={`flex flex-col justify-center text-[11px] ${languageMode === 'Urdu' ? 'items-start text-left pl-2' : 'items-center text-center'}`}>
               <div className="font-black border-2 border-black px-2.5 py-0.5 rounded uppercase" contentEditable={isManualEdit} suppressContentEditableWarning>
                 {paper.classLevel || '9th Class'}
               </div>
@@ -1053,7 +1081,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
             </div>
 
             {/* Right Side: Urdu Info */}
-            {showUrdu && <div dir="rtl" className="flex flex-col gap-0.5 text-[11px] text-right font-urdu items-end">
+            {showUrdu && <div dir="rtl" className="flex flex-col gap-0.5 text-[11px] text-right font-urdu items-end justify-self-end">
               <div className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{subNameUr}</div>
               <div contentEditable={isManualEdit} suppressContentEditableWarning>{paperTitleUr}</div>
               <div>وقت: <span className="font-black" contentEditable={isManualEdit} suppressContentEditableWarning>{timeAllowedUr}</span></div>
@@ -1514,6 +1542,28 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
               >
                 <Hash size={14} /> Marks
               </button>
+
+              {/* Questions Per Line (1 / 2 / 3 Columns — Paragraph questions automatically stay 1 column) */}
+              <div className="flex items-center gap-1 bg-slate-800/60 border border-slate-700/80 rounded-xl px-2 py-1" title="Questions per line (Paragraph & long questions automatically stay 1 column)">
+                <span className="text-[10px] font-black uppercase text-slate-400 px-1">Q/Line:</span>
+                {[1, 2, 3].map(cols => (
+                  <button
+                    key={cols}
+                    type="button"
+                    onClick={() => {
+                      setQuestionGridCols(cols);
+                      setSectionColsOverrides({});
+                    }}
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-black transition-all ${
+                      questionGridCols === cols
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-700'
+                    }`}
+                  >
+                    {cols}C
+                  </button>
+                ))}
+              </div>
 
               {/* 4. Student Write-in Lines Toggle with Line Space control */}
               <button
@@ -2230,6 +2280,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
 
     // If it's a long question (hasParts), we do NOT render the standard section heading bar!
     const shouldRenderHeading = showPartHeadings && !sec.hasParts;
+    const effectiveSectionCols = getSectionGridCols(sec);
 
     return (
       <section key={sec.id} data-section-category={sec.category} className="relative print:break-inside-auto mb-2" style={{ marginBottom: `${questionGap}px` }}>
@@ -2253,6 +2304,24 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                     </span>
                   </td>
                 )}
+                {/* Per-Section Column Override (Print Hidden) */}
+                <td className="print:hidden align-middle text-center px-1" style={{ width: '1%' }}>
+                  <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded border border-slate-300">
+                    {[1, 2, 3].map(c => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => updateSectionCols(sec.id, c)}
+                        className={`text-[9px] font-black px-1.5 py-0.5 rounded transition-all ${
+                          effectiveSectionCols === c ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-200'
+                        }`}
+                        title={`Set this section to ${c} column${c > 1 ? 's' : ''} per line`}
+                      >
+                        {c}C
+                      </button>
+                    ))}
+                  </div>
+                </td>
                 {/* Urdu instruction (right side if Bilingual or full width right if Urdu only) */}
                 {(languageMode === 'Bilingual' || languageMode === 'Urdu') && (
                   <td dir="rtl" className={`py-0.5 pr-2 text-right align-top font-urdu font-bold whitespace-pre-line ${languageMode === 'Urdu' ? 'pl-2' : ''}`} style={{ fontSize: `${urduFontSize}px`, minWidth: '160px' }}>
@@ -2266,6 +2335,126 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
         )}
 
         {/* ── Sub-questions / Parts list ── */}
+        {effectiveSectionCols > 1 && !sec.hasParts ? (
+          <div
+            dir={languageMode === 'Urdu' ? 'rtl' : 'ltr'}
+            className="grid gap-x-6 gap-y-2 py-1"
+            style={{ gridTemplateColumns: `repeat(${effectiveSectionCols}, minmax(0, 1fr))` }}
+          >
+            {secQuestions.map((q, idx) => {
+              const showEn = showEnglish && q.text && (q.medium !== 'Urdu' || languageMode === 'English');
+              const showUr = showUrdu && q.textUrdu;
+              const isShortQuestionSection = sec.category !== 'Objective' && !sec.hasParts;
+              const isRoman = sec.subQuestionNumbering === 'Roman' || isShortQuestionSection;
+              const subNum = `(${getSubQuestionLabel(idx, isRoman)})`;
+              const isFullWidth = isParagraphOrLongQuestion(q, sec);
+              const baseCols = (layoutMode === 'DoubleColumn' && isMCQType(q.type)) ? 2 : mcqColumns;
+              const effectiveMcqCols = ((q as any).mcqColsOverride) ? (q as any).mcqColsOverride : baseCols;
+              const linesCount = !isMCQType(q.type) ? calculateLinesForQuestion(q, sec) : 0;
+
+              return (
+                <div
+                  key={q.id}
+                  onClick={() => setSelectedQuestionId(prev => prev === q.id ? null : q.id)}
+                  className={`break-inside-avoid relative group/q p-1 rounded transition-colors cursor-pointer print:bg-transparent print:ring-0 print:p-0 ${isFullWidth ? 'col-span-full' : ''} ${selectedQuestionId === q.id ? 'bg-indigo-50/70 ring-2 ring-indigo-500/80' : 'hover:bg-slate-50/70'}`}
+                >
+                  <div className={`flex items-start gap-1.5 ${languageMode === 'Urdu' ? 'flex-row' : ''}`}>
+                    {languageMode === 'Urdu' ? (
+                      <>
+                        <span className="font-black shrink-0 font-urdu" style={{ fontSize: `${englishFontSize}px` }}>{subNum}</span>
+                        <div className="flex-1 min-w-0 text-right font-urdu font-bold" dir="rtl" style={{ fontSize: `${urduFontSize}px`, fontFamily: urduFont }}>
+                          {showUr && !isGenericStatement(q.textUrdu) && (
+                            <span className="question-content">
+                              {isManualEdit
+                                ? <span contentEditable suppressContentEditableWarning className="outline-none bg-amber-50 rounded border-dashed border border-amber-300 p-0.5">{q.textUrdu}</span>
+                                : <MathRenderer text={q.textUrdu!} inline />}
+                            </span>
+                          )}
+                          {q.imageUrl && (
+                            <div className="my-1 flex justify-center">
+                              <ResizableImage src={q.imageUrl} alt="Diagram" initialDims={{ w: (q as any).imageWidth, h: (q as any).imageHeight, x: (q as any).imageX || 0, y: (q as any).imageY || 0 }} isEditing={isManualEdit} onUpdate={d => updateQuestionImageDims(q.id, d)} />
+                            </div>
+                          )}
+                          {isMCQType(q.type) && (
+                            <div dir="rtl" className="grid mt-1" style={{ gridTemplateColumns: `repeat(${effectiveMcqCols}, minmax(0, 1fr))`, columnGap: `${verticalSpacing * 2}px`, rowGap: `${verticalSpacing}px` }}>
+                              {getMcqOptions(q).map((_, i) => {
+                                const optUrdu = q.optionsUrdu?.[i] || '';
+                                const isCorrect = showAnswersInline && optUrdu === q.correctAnswerUrdu && optUrdu !== '';
+                                return (
+                                  <div key={i} className="flex gap-1 items-start min-w-0">
+                                    <span style={{ fontSize: `${optionLabelSize}px` }} className={`font-black shrink-0 ${isCorrect ? 'text-green-700' : 'text-slate-500'}`}>({String.fromCharCode(65 + i)})</span>
+                                    <MathRenderer text={optUrdu} className={`font-medium whitespace-normal break-words ${isCorrect ? 'font-bold text-green-700' : ''}`} inline />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start gap-1.5">
+                          <span className="font-black shrink-0" style={{ fontSize: `${englishFontSize}px` }}>{subNum}</span>
+                          <div className="flex-1 min-w-0">
+                            {showEn && !isGenericStatement(q.text) && (
+                              <span className="question-content">
+                                {isManualEdit
+                                  ? <span contentEditable suppressContentEditableWarning className="outline-none bg-amber-50 rounded border-dashed border border-amber-300 p-0.5">{q.text}</span>
+                                  : <MathRenderer text={q.text} inline className="leading-snug font-bold" />}
+                              </span>
+                            )}
+                          </div>
+                          {languageMode === 'Bilingual' && (
+                            <span dir="rtl" className="font-black shrink-0 font-urdu" style={{ fontSize: `${englishFontSize}px` }}>{subNum}</span>
+                          )}
+                        </div>
+                        {showUr && !isGenericStatement(q.textUrdu) && (
+                          <div dir="rtl" className="text-right font-urdu font-bold" style={{ fontSize: `${urduFontSize}px`, fontFamily: urduFont }}>
+                            <MathRenderer text={q.textUrdu!} inline />
+                          </div>
+                        )}
+                        {q.imageUrl && (
+                          <div className="my-1 flex justify-center">
+                            <ResizableImage src={q.imageUrl} alt="Diagram" initialDims={{ w: (q as any).imageWidth, h: (q as any).imageHeight, x: (q as any).imageX || 0, y: (q as any).imageY || 0 }} isEditing={isManualEdit} onUpdate={d => updateQuestionImageDims(q.id, d)} />
+                          </div>
+                        )}
+                        {isMCQType(q.type) && (
+                          <div className="grid mt-1" style={{ gridTemplateColumns: `repeat(${effectiveMcqCols}, minmax(0, 1fr))`, columnGap: `${verticalSpacing * 2}px`, rowGap: `${verticalSpacing}px` }}>
+                            {getMcqOptions(q).map((_, i) => {
+                              const opt = q.options?.[i] || '';
+                              const optUrdu = q.optionsUrdu?.[i] || '';
+                              const isCorrect = showAnswersInline && opt === q.correctAnswer;
+                              return (
+                                <div key={i} className="flex gap-1 items-start min-w-0">
+                                  <span style={{ fontSize: `${optionLabelSize}px` }} className={`font-black shrink-0 ${isCorrect ? 'text-green-700' : 'text-slate-500'}`}>({String.fromCharCode(65 + i)})</span>
+                                  <div className="flex-1 min-w-0">
+                                    {showEnglish && opt && <MathRenderer text={opt} className={`font-medium whitespace-normal break-words ${isCorrect ? 'font-bold text-green-700' : ''}`} inline />}
+                                    {languageMode === 'Bilingual' && optUrdu && optUrdu !== opt && (
+                                      <div dir="rtl" className="font-urdu text-right" style={{ fontSize: `${optionUrduSize}px` }}>
+                                        <MathRenderer text={optUrdu} inline />
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {linesCount > 0 && (
+                    <div className="flex flex-col pt-2 pb-1" style={{ gap: `${emptyLineSpacing}px` }}>
+                      {Array.from({ length: linesCount }).map((_, lIdx) => (
+                        <div key={lIdx} className="border-b border-gray-400 print:border-black w-full h-[1px]" />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <table className="w-full border-collapse" style={{ fontSize: `${englishFontSize}px` }}>
           <tbody>
             {secQuestions.map((q, idx) => {
@@ -2351,13 +2540,6 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                       </td>
                     )}
 
-                    {/* URDU-ONLY MODE: Render Urdu Numbering first (Far Right in RTL) */}
-                    {languageMode === 'Urdu' && (
-                      <td dir="rtl" className="text-right font-black pl-0.5 pr-0.5 align-top font-urdu" style={{ width: '32px', fontSize: `${englishFontSize}px`, paddingTop: '3px' }}>
-                        {subNumUr}
-                      </td>
-                    )}
-
                     {/* Urdu text column */}
                     {showUr && (
                       <td dir="rtl" className="text-right pl-1 pr-1 font-urdu align-top font-bold" style={{ fontSize: `${urduFontSize}px`, fontFamily: urduFont, paddingTop: '3px', minWidth: '120px' }}>
@@ -2368,6 +2550,12 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                               : <MathRenderer text={cleanedTextUr!} inline />}
                           </span>
                         )}
+                        {/* Image (in Urdu-only mode) */}
+                        {languageMode === 'Urdu' && q.imageUrl && (
+                          <div className="my-1 flex justify-center">
+                            <ResizableImage src={q.imageUrl} alt="Diagram" initialDims={{ w: (q as any).imageWidth, h: (q as any).imageHeight, x: (q as any).imageX || 0, y: (q as any).imageY || 0 }} isEditing={isManualEdit} onUpdate={d => updateQuestionImageDims(q.id, d)} />
+                          </div>
+                        )}
                         {/* MCQ Urdu options */}
                         {isMCQType(q.type) && (languageMode === 'Bilingual' || languageMode === 'Urdu') && (
                           <div dir="rtl" className="grid mt-1" style={{ gridTemplateColumns: `repeat(${effectiveMcqCols}, minmax(0, 1fr))`, columnGap: `${verticalSpacing * 2}px`, rowGap: `${verticalSpacing}px` }}>
@@ -2375,7 +2563,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                               const optUrdu = q.optionsUrdu?.[i] || '';
                               const isCorrect = showAnswersInline && optUrdu === q.correctAnswerUrdu && optUrdu !== '';
                               return (
-                                <div key={i} className="flex gap-1 items-start min-w-0 flex-row-reverse">
+                                <div key={i} className="flex gap-1 items-start min-w-0">
                                   <span style={{ fontSize: `${optionLabelSize}px` }} className={`font-black shrink-0 ${isCorrect ? 'text-green-700' : 'text-slate-500'}`}>({String.fromCharCode(65 + i)})</span>
                                   <MathRenderer text={optUrdu} className={`font-medium whitespace-normal break-words ${isCorrect ? 'font-bold text-green-700' : ''}`} inline />
                                 </div>
@@ -2425,8 +2613,8 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                       </td>
                     )}
 
-                    {/* Urdu numbering in Bilingual mode (far right cell) */}
-                    {languageMode === 'Bilingual' && (
+                    {/* Urdu numbering in Bilingual & Urdu-only mode (far right cell) */}
+                    {(languageMode === 'Bilingual' || languageMode === 'Urdu') && (
                       <td dir="rtl" className="text-right font-black pl-0.5 pr-0.5 align-top font-urdu" style={{ width: '32px', fontSize: `${englishFontSize}px`, paddingTop: '3px' }}>
                         {subNumUr}
                       </td>
@@ -2465,6 +2653,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
             })}
           </tbody>
         </table>
+        )}
       </section>
     );
   }
@@ -2717,9 +2906,10 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                       : `${idx + 1}.`);
 
                   const qColsOverride = (q as any).colsOverride || (q as any).mcqColsOverride;
+                  const forceFullWidth = sectionCols > 1 && isParagraphOrLongQuestion(q, sec);
 
                   return (
-                    <div key={q.id} onClick={() => setSelectedQuestionId(prev => prev === q.id ? null : q.id)} className={`relative break-inside-avoid group/q p-1 rounded-lg transition-all ${selectedQuestionId === q.id ? 'ring-2 ring-indigo-500 bg-indigo-50/20 shadow-sm' : 'hover:bg-slate-50/40'} cursor-pointer print:ring-0 print:bg-transparent print:p-0 ${qColsOverride === 1 && sectionCols > 1 ? 'col-span-full' : ''}`} style={{ marginBottom: `${questionGap}px` }}>
+                    <div key={q.id} onClick={() => setSelectedQuestionId(prev => prev === q.id ? null : q.id)} className={`relative break-inside-avoid group/q p-1 rounded-lg transition-all ${selectedQuestionId === q.id ? 'ring-2 ring-indigo-500 bg-indigo-50/20 shadow-sm' : 'hover:bg-slate-50/40'} cursor-pointer print:ring-0 print:bg-transparent print:p-0 ${forceFullWidth ? 'col-span-full' : ''}`} style={{ marginBottom: `${questionGap}px` }}>
                       {isManualEdit && (
                         <div className="absolute -left-12 top-0 flex flex-col gap-1 print:hidden opacity-0 group-hover/q:opacity-100 z-30">
                           <button onClick={() => togglePageBreak(q.id)} className={`p-1.5 rounded transition-colors shadow-sm ${q.pageBreakAfter ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Toggle Page Break"><Scissors size={14} /></button>

@@ -1001,22 +1001,84 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    };
 
    const StepIndicator = () => {
-      const steps = ['Board', 'Grade', 'Subject', 'Scheme', 'Topics', 'Layout', 'Questions'];
-      const currentIdx = ['SYLLABUS', 'CLASS', 'SUBJECT', 'SCHEME', 'CHAPTERS', 'SETUP', 'EDITOR', 'AI_AGENT'].indexOf(state.step);
-      if (state.step === 'AI_AGENT') return null; // Hide standard indicator in AI mode
+      const stepDefs: Array<{ key: WizardState['step']; label: string }> = [
+         { key: 'SYLLABUS', label: 'Board' },
+         { key: 'CLASS', label: 'Grade' },
+         { key: 'SUBJECT', label: 'Subject' },
+         { key: 'SCHEME', label: 'Scheme' },
+         { key: 'CHAPTERS', label: 'Topics' },
+         { key: 'SETUP', label: 'Layout' },
+         { key: 'EDITOR', label: 'Questions' }
+      ];
+      const currentIdx = stepDefs.findIndex(s => s.key === state.step);
+      if (state.step === 'AI_AGENT') return null;
+
+      const selectedBoardName = syllabuses.find(s => s.id === state.selectedSyllabus)?.name;
+      const selectedClassName = classes.find(c => c.id === state.selectedClass)?.name;
+      const selectedSubjectName = subjects.find(s => s.id === state.selectedSubject)?.name;
 
       return (
-         <div className="flex items-center justify-start mb-10 overflow-x-auto px-4 no-scrollbar">
-            {steps.map((label, idx) => (
-               <React.Fragment key={label}>
-                  <div className={`flex items-center gap-2 shrink-0 ${idx <= currentIdx ? 'text-indigo-600' : 'text-gray-400'}`}>
-                     <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${idx < currentIdx ? 'bg-indigo-600 border-indigo-600 text-white' : idx === currentIdx ? 'border-indigo-600 text-indigo-600 shadow-[0_0_0_4px_rgba(79,70,229,0.1)]' : 'border-gray-200'
-                        }`}>{idx < currentIdx ? <Check size={14} /> : idx + 1}</div>
-                     <span className="font-bold text-[10px] uppercase tracking-widest hidden sm:block">{label}</span>
-                  </div>
-                  {idx < steps.length - 1 && <div className={`w-8 md:w-16 h-0.5 mx-2 shrink-0 transition-colors ${idx < currentIdx ? 'bg-indigo-600' : 'bg-gray-200'}`}></div>}
-               </React.Fragment>
-            ))}
+         <div className="mb-8 space-y-3">
+            <div className="flex items-center justify-start overflow-x-auto py-1 no-scrollbar">
+               {stepDefs.map((stepObj, idx) => {
+                  const isCompleted = idx < currentIdx;
+                  const isCurrent = idx === currentIdx;
+                  const canJump = isCompleted;
+                  return (
+                     <React.Fragment key={stepObj.key}>
+                        <button
+                           type="button"
+                           disabled={!canJump}
+                           onClick={() => canJump && setState(prev => ({ ...prev, step: stepObj.key }))}
+                           className={`flex items-center gap-2 shrink-0 transition-all ${
+                              idx <= currentIdx ? 'text-indigo-600' : 'text-gray-400'
+                           } ${canJump ? 'cursor-pointer hover:opacity-80' : 'cursor-default'}`}
+                        >
+                           <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
+                              isCompleted
+                                 ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                 : isCurrent
+                                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-[0_0_0_4px_rgba(79,70,229,0.12)]'
+                                    : 'border-gray-200 bg-white'
+                           }`}>
+                              {isCompleted ? <Check size={14} /> : idx + 1}
+                           </div>
+                           <span className={`font-bold text-[10px] uppercase tracking-widest ${isCurrent ? 'block' : 'hidden sm:block'}`}>
+                              {stepObj.label}
+                           </span>
+                        </button>
+                        {idx < stepDefs.length - 1 && (
+                           <div className={`w-6 sm:w-10 md:w-14 h-0.5 mx-1.5 sm:mx-2 shrink-0 rounded-full transition-colors ${isCompleted ? 'bg-indigo-600' : 'bg-gray-200'}`} />
+                        )}
+                     </React.Fragment>
+                  );
+               })}
+            </div>
+
+            {(selectedBoardName || selectedClassName || selectedSubjectName) && (
+               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                  {selectedBoardName && (
+                     <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                        {selectedBoardName}
+                     </span>
+                  )}
+                  {selectedClassName && (
+                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        {selectedClassName}
+                     </span>
+                  )}
+                  {selectedSubjectName && (
+                     <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
+                        {selectedSubjectName}
+                     </span>
+                  )}
+                  {state.selectedChapters.length > 0 && (
+                     <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-100">
+                        {state.selectedChapters.length} Topic{state.selectedChapters.length > 1 ? 's' : ''}
+                     </span>
+                  )}
+               </div>
+            )}
          </div>
       );
    };
@@ -1024,14 +1086,14 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    const [editingSection, setEditingSection] = useState<PaperSectionConfig | null>(null);
 
    if (state.step === 'SYLLABUS') return (
-      <div className="p-4 md:p-12 max-w-7xl">
-         <button onClick={onBack} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={18} /> Exit Generator</button>
+      <div className="p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto">
+         <button onClick={onBack} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Exit Generator</button>
          <StepIndicator />
 
-         <div className="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
+         <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
             <div>
-               <h2 className="text-3xl font-black text-gray-900 tracking-tight">Select Examination Board</h2>
-               <p className="text-gray-500 mt-2 text-sm">Choose curriculum to begin manual paper drafting</p>
+               <h2 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Select Examination Board</h2>
+               <p className="text-gray-500 mt-1.5 text-sm">Choose curriculum to begin drafting, or let AI build from your document</p>
             </div>
 
             {/* NEW AI ENTRY POINT */}
@@ -1281,11 +1343,11 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
 
    // --- EXISTING MANUAL WIZARD STEPS ---
    if (state.step === 'CLASS') return (
-      <div className="p-4 md:p-12 max-w-7xl">
-         <button onClick={() => setState({ ...state, step: 'SYLLABUS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={18} /> Back</button>
+      <div className="p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto">
+         <button onClick={() => setState({ ...state, step: 'SYLLABUS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Back</button>
          <StepIndicator />
-         <h2 className="text-3xl font-black text-gray-900 mb-12 tracking-tight">Step 2: Select Academic Grade</h2>
-         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+         <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6 sm:mb-8 tracking-tight">Select Academic Grade</h2>
+         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredClasses.map(c => (
                <div key={c.id} onClick={() => setState({ ...state, selectedClass: c.id, step: 'SUBJECT' })} className="group p-8 rounded-3xl border border-gray-100 bg-white shadow-sm hover:shadow-2xl border-b-4 border-b-indigo-500 flex flex-col items-center text-center transition-all cursor-pointer">
                   <div className="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-all overflow-hidden border border-indigo-100 shadow-inner">
@@ -1302,11 +1364,11 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    );
 
    if (state.step === 'SUBJECT') return (
-      <div className="p-4 md:p-12 max-w-7xl">
-         <button onClick={() => setState({ ...state, step: 'CLASS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={18} /> Back</button>
+      <div className="p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto">
+         <button onClick={() => setState({ ...state, step: 'CLASS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Back</button>
          <StepIndicator />
-         <h2 className="text-3xl font-black text-gray-900 mb-12 tracking-tight">Step 3: Select Subject</h2>
-         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+         <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6 sm:mb-8 tracking-tight">Select Subject</h2>
+         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6">
             {filteredSubjects.map(s => (
                <div key={s.id} onClick={() => setState({ ...state, selectedSubject: s.id, selectedSchemeId: '', step: 'CHAPTERS' })} className="group p-6 bg-white border border-gray-100 rounded-[2rem] shadow-sm hover:shadow-2xl transition-all cursor-pointer">
                   <div className="flex justify-between items-start mb-6">
@@ -1504,18 +1566,18 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    }
 
    if (state.step === 'SETUP') return (
-      <div className="p-4 md:p-12 max-w-7xl relative">
-         <button onClick={() => setState({ ...state, step: 'CHAPTERS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={18} /> Back</button>
+      <div className="p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto relative">
+         <button onClick={() => setState({ ...state, step: 'CHAPTERS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Back</button>
          <StepIndicator />
-         <h2 className="text-3xl font-black text-gray-900 mb-12 tracking-tight">Step 5: Paper Preview Preparation</h2>
+         <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6 sm:mb-8 tracking-tight">Paper Layout & Sections</h2>
 
-         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-            <div className="space-y-8">
-               <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
+         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+            <div className="space-y-6 sm:space-y-8">
+               <div className="bg-white p-5 sm:p-8 rounded-2xl sm:rounded-[2rem] border border-gray-100 shadow-sm">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                      <h4 className="text-xs font-black text-indigo-600 uppercase tracking-[0.2em] flex items-center gap-2"><Layout size={18} /> Visual Formatting & Language</h4>
                      {/* PAPER LANGUAGE SELECTOR */}
-                     <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+                     <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
                         <span className="text-[10px] font-black uppercase text-slate-500 px-1.5 flex items-center gap-1">
                            <Globe size={13} className="text-indigo-600" /> Language:
                         </span>
@@ -1545,7 +1607,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                      </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                      <div>
                         <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Watermark Type</label>
                         <select value={state.watermark} onChange={e => setState({ ...state, watermark: e.target.value as WatermarkType })} className="w-full h-12 px-4 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-indigo-500">
@@ -2011,7 +2073,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                            className="w-full min-h-[88px] px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-urdu font-bold text-sm text-right outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
                         />
                      </div>
-                     <div className="grid grid-cols-2 gap-4">
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Total Questions</label>
                            <input

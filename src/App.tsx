@@ -469,12 +469,25 @@ const App: React.FC = () => {
 
       <main className={`flex-1 flex flex-col overflow-hidden relative print:overflow-visible print:h-auto print:block ${isFullScreen ? 'z-[100]' : ''}`}>
         {!isFullScreen && (
-          <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200 shrink-0 print:hidden">
-             <button onClick={() => setSidebarOpen(true)} className="p-2 -ml-2 text-gray-600" aria-label="Open Sidebar Menu">
-                <Menu size={24} />
+          <div className="md:hidden flex items-center justify-between px-4 py-2.5 bg-white/95 backdrop-blur-md border-b border-slate-200 shrink-0 print:hidden shadow-sm">
+             <button onClick={() => setSidebarOpen(true)} className="p-2 -ml-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors" aria-label="Open Sidebar Menu">
+                <Menu size={22} />
              </button>
-             <span className="font-bold text-gray-900">{systemConfig.platformName}</span>
-             <div className="w-8" />
+             <div className="flex items-center gap-2 min-w-0">
+               {(currentSchool?.logo || systemConfig.platformLogo) && (
+                 <img src={currentSchool?.logo || systemConfig.platformLogo} alt="Logo" className="w-6 h-6 object-contain rounded" />
+               )}
+               <span className="font-black text-sm text-slate-900 truncate">
+                 {currentSchool?.name || systemConfig.platformName}
+               </span>
+             </div>
+             <button
+               onClick={() => setActiveView('settings')}
+               className="w-8 h-8 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center shadow-sm shrink-0"
+               title={user.name}
+             >
+               {user.name?.charAt(0)?.toUpperCase() || 'U'}
+             </button>
           </div>
         )}
 

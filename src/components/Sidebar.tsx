@@ -42,6 +42,7 @@ interface MenuItem {
   id: string;
   label: string;
   icon: React.ElementType;
+  group?: string;
   restricted?: boolean;
   requiresOnlineTest?: boolean;
 }
@@ -97,33 +98,32 @@ const Sidebar: React.FC<SidebarProps> = ({ user, activeView, onNavigate, onLogou
   }, [school, isOwner]);
 
   const schoolMenu: MenuItem[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'generate', label: 'Generate Paper', icon: FilePlus, restricted: true },
-    { id: 'saved', label: 'Saved Papers', icon: FolderOpen },
-    { id: 'staff', label: 'Staff & Teachers', icon: Users },
-    { id: 'students', label: 'Student Manager', icon: GraduationCap, requiresOnlineTest: true },
-    { id: 'grading', label: 'Exam Grading', icon: CheckSquare, requiresOnlineTest: true },
-    { id: 'results', label: 'Result Center', icon: FileSpreadsheet, requiresOnlineTest: true },
-    { id: 'analytics', label: 'Performance', icon: BarChart3 },
-
-    { id: 'billing', label: 'Subscription', icon: CreditCard },
-    { id: 'inquiries', label: 'Inquiries', icon: MessageSquare },
-    { id: 'activity', label: 'Activity Log', icon: History },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Paper Studio' },
+    { id: 'generate', label: 'Generate Paper', icon: FilePlus, group: 'Paper Studio', restricted: true },
+    { id: 'saved', label: 'Saved Papers', icon: FolderOpen, group: 'Paper Studio' },
+    { id: 'staff', label: 'Staff & Teachers', icon: Users, group: 'School & Exams' },
+    { id: 'students', label: 'Student Manager', icon: GraduationCap, group: 'School & Exams', requiresOnlineTest: true },
+    { id: 'grading', label: 'Exam Grading', icon: CheckSquare, group: 'School & Exams', requiresOnlineTest: true },
+    { id: 'results', label: 'Result Center', icon: FileSpreadsheet, group: 'School & Exams', requiresOnlineTest: true },
+    { id: 'analytics', label: 'Performance', icon: BarChart3, group: 'Administration' },
+    { id: 'billing', label: 'Subscription', icon: CreditCard, group: 'Administration' },
+    { id: 'inquiries', label: 'Inquiries', icon: MessageSquare, group: 'Administration' },
+    { id: 'activity', label: 'Activity Log', icon: History, group: 'Administration' },
   ];
 
   const ownerMenu: MenuItem[] = [
-    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'generate', label: 'Generate Paper', icon: FilePlus },
-    { id: 'schemes', label: 'Pairing Schemes', icon: Layers },
-    { id: 'schools', label: 'Schools', icon: Building2 },
-    { id: 'curriculum', label: 'Curriculum', icon: BookOpen },
-    { id: 'questions', label: 'Question Bank', icon: Database },
-    { id: 'content', label: 'Content CMS', icon: Newspaper },
-    { id: 'users', label: 'System Users', icon: Users },
-    { id: 'plans', label: 'Plans & Pricing', icon: Zap },
-    { id: 'revenue', label: 'Revenue', icon: BarChart3 },
-    { id: 'inquiries', label: 'Inquiries', icon: MessageSquare },
-    { id: 'activity', label: 'System Audit', icon: History },
+    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, group: 'Workspace' },
+    { id: 'generate', label: 'Generate Paper', icon: FilePlus, group: 'Workspace' },
+    { id: 'schemes', label: 'Pairing Schemes', icon: Layers, group: 'Curriculum & Bank' },
+    { id: 'curriculum', label: 'Curriculum', icon: BookOpen, group: 'Curriculum & Bank' },
+    { id: 'questions', label: 'Question Bank', icon: Database, group: 'Curriculum & Bank' },
+    { id: 'content', label: 'Content CMS', icon: Newspaper, group: 'Curriculum & Bank' },
+    { id: 'schools', label: 'Schools', icon: Building2, group: 'Platform' },
+    { id: 'users', label: 'System Users', icon: Users, group: 'Platform' },
+    { id: 'plans', label: 'Plans & Pricing', icon: Zap, group: 'Platform' },
+    { id: 'revenue', label: 'Revenue', icon: BarChart3, group: 'Platform' },
+    { id: 'inquiries', label: 'Inquiries', icon: MessageSquare, group: 'Platform' },
+    { id: 'activity', label: 'System Audit', icon: History, group: 'Platform' },
   ];
 
   const studentMenu: MenuItem[] = [
@@ -200,61 +200,86 @@ const Sidebar: React.FC<SidebarProps> = ({ user, activeView, onNavigate, onLogou
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 py-6 px-4 space-y-1 overflow-y-auto custom-scrollbar">
-        <div className="px-3 mb-3 text-xs font-bold text-slate-500 uppercase tracking-widest">
-          {isOwner ? 'Administration' : 'Main Menu'}
-        </div>
+      <nav className="flex-1 py-4 px-3.5 space-y-4 overflow-y-auto custom-scrollbar">
+        {(() => {
+          const groups: Array<{ title: string; items: MenuItem[] }> = [];
+          menuItems.forEach((item) => {
+            const groupTitle = item.group || (isOwner ? 'Administration' : 'Main Menu');
+            const existing = groups.find(g => g.title === groupTitle);
+            if (existing) existing.items.push(item);
+            else groups.push({ title: groupTitle, items: [item] });
+          });
 
-        {menuItems.map((item) => {
-          const isLocked = (item.restricted && isGenerationLocked) || (item.requiresOnlineTest && !isOnlineTestEnabled);
-
-          return (
-            <button
-              key={item.id}
-              disabled={isLocked}
-              onClick={() => {
-                if (!isLocked) {
-                  onNavigate(item.id);
-                  onClose();
-                }
-              }}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-lg transition-all duration-200 group ${isLocked
-                  ? 'opacity-50 cursor-not-allowed hover:bg-transparent'
-                  : activeView === item.id
-                    ? 'bg-brand/10 text-brand border border-brand/20 shadow-sm font-semibold'
-                    : 'hover:bg-slate-800/50 hover:text-white border border-transparent'
-                }`}
-            >
-              <div className="flex items-center gap-3">
-                {isLocked ? <Lock size={20} className="text-slate-500" /> : <item.icon size={20} className={activeView === item.id ? 'text-brand' : 'text-slate-400 group-hover:text-white transition-colors'} />}
-                <span className="font-medium text-sm">{item.label}</span>
+          return groups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <div className="px-3 mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-[0.18em]">
+                {group.title}
               </div>
-              {isLocked && (
-                <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.5 rounded text-slate-500 uppercase">
-                  {item.requiresOnlineTest && !isOnlineTestEnabled ? 'Upgrade' : 'Locked'}
-                </span>
-              )}
-            </button>
-          );
-        })}
+              {group.items.map((item) => {
+                const isLocked = (item.restricted && isGenerationLocked) || (item.requiresOnlineTest && !isOnlineTestEnabled);
+                const isActive = activeView === item.id;
 
-        <div className="px-3 mt-8 mb-3 text-xs font-bold text-slate-500 uppercase tracking-widest">
-          System
+                return (
+                  <button
+                    key={item.id}
+                    disabled={isLocked}
+                    onClick={() => {
+                      if (!isLocked) {
+                        onNavigate(item.id);
+                        onClose();
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative ${isLocked
+                        ? 'opacity-50 cursor-not-allowed hover:bg-transparent'
+                        : isActive
+                          ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/10 text-white border border-indigo-500/40 shadow-sm font-semibold'
+                          : 'hover:bg-slate-800/60 hover:text-white border border-transparent text-slate-300'
+                      }`}
+                  >
+                    {isActive && !isLocked && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-indigo-400" />
+                    )}
+                    <div className="flex items-center gap-3 min-w-0">
+                      {isLocked ? (
+                        <Lock size={18} className="text-slate-500 shrink-0" />
+                      ) : (
+                        <item.icon size={18} className={`shrink-0 ${isActive ? 'text-indigo-400' : 'text-slate-400 group-hover:text-white transition-colors'}`} />
+                      )}
+                      <span className="font-medium text-sm truncate">{item.label}</span>
+                    </div>
+                    {isLocked && (
+                      <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.5 rounded text-slate-500 uppercase shrink-0">
+                        {item.requiresOnlineTest && !isOnlineTestEnabled ? 'Upgrade' : 'Locked'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ));
+        })()}
+
+        <div className="space-y-1 pt-2 border-t border-slate-800/80">
+          <div className="px-3 mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-[0.18em]">
+            System
+          </div>
+          <button
+            onClick={() => { onNavigate('settings'); onClose(); }}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative ${activeView === 'settings' ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/10 text-white border border-indigo-500/40 font-semibold' : 'hover:bg-slate-800/60 hover:text-white text-slate-300 border border-transparent'}`}
+          >
+            {activeView === 'settings' && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-indigo-400" />}
+            <Settings size={18} className={activeView === 'settings' ? 'text-indigo-400' : 'text-slate-400 group-hover:text-white transition-colors'} />
+            <span className="font-medium text-sm">Settings</span>
+          </button>
+          <button
+            onClick={() => { onNavigate('support'); onClose(); }}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative ${activeView === 'support' ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/10 text-white border border-indigo-500/40 font-semibold' : 'hover:bg-slate-800/60 hover:text-white text-slate-300 border border-transparent'}`}
+          >
+            {activeView === 'support' && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-indigo-400" />}
+            <HelpCircle size={18} className={activeView === 'support' ? 'text-indigo-400' : 'text-slate-400 group-hover:text-white transition-colors'} />
+            <span className="font-medium text-sm">Support</span>
+          </button>
         </div>
-        <button
-          onClick={() => { onNavigate('settings'); onClose(); }}
-          className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 group ${activeView === 'settings' ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'}`}
-        >
-          <Settings size={20} className="text-slate-400 group-hover:text-white transition-colors" />
-          <span className="font-medium text-sm">Settings</span>
-        </button>
-        <button
-          onClick={() => { onNavigate('support'); onClose(); }}
-          className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 group ${activeView === 'support' ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'}`}
-        >
-          <HelpCircle size={20} className="text-slate-400 group-hover:text-white transition-colors" />
-          <span className="font-medium text-sm">Support</span>
-        </button>
       </nav>
 
       {/* User Profile Footer */}

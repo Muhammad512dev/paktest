@@ -29,3 +29,12 @@ dist-ssr
 __pycache__/
 *.pyc
 
+# Generated PTB import artefacts (rebuild with scripts/import_ptb_questions.py)
+ptb_questions_import.jsonl
+ptb_questions_import_report.json
+ptb_questions_import_final.jsonl
+ptb_questions_import_report_new.json
+
+# Question-bank media extracted from MHTML archives (served at /uploads)
+backend/uploads/Class_*/
+

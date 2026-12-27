@@ -286,17 +286,21 @@ model Transaction {
 }
 
 model BlogPost {
-  id       String   @id @default(uuid())
-  title    String
-  excerpt  String
-  content  String
-  category String
-  author   String
-  role     String?
-  date     DateTime @default(now())
-  readTime String   @default("5 min read")
-  image    String?
-  featured Boolean  @default(false)
+  id              String   @id @default(uuid())
+  title           String
+  excerpt         String
+  content         String
+  category        String
+  author          String
+  role            String?
+  date            DateTime @default(now())
+  readTime        String   @default("5 min read")
+  image           String?
+  featured        Boolean  @default(false)
+  metaTitle       String?
+  metaDescription String?
+  slug            String?
+  tags            String[] @default([])
 
   @@index([featured, date])
 }
@@ -308,10 +312,14 @@ model StudyNote {
   grade       String
   board       String?
   noteType    String?
+  scope       String?
+  unit        Int?
   book        String?
+  resource    String?
   author      String
   fileUrl     String?
   description String?
+  status      String   @default("PUBLISHED")
   createdAt   DateTime @default(now())
 
   @@index([grade, subject])

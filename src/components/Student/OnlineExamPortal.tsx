@@ -341,6 +341,16 @@ const OnlineExamPortal: React.FC<OnlineExamPortalProps> = ({ paperId, onComplete
   const answeredCount = Object.keys(answers).filter(k => answers[k] !== undefined && answers[k] !== '').length;
   const savedCount = savedSet.size;
 
+  // Respect the language the paper was saved with: an English-only paper must
+  // not show Urdu text (and vice versa); Bilingual shows both.
+  const paperLanguage: 'English' | 'Urdu' | 'Bilingual' = (paper as any).languageMode || (paper as any).languageMedium || 'Bilingual';
+  const showEnglish = paperLanguage !== 'Urdu';
+  const showUrdu = paperLanguage !== 'English';
+  const showEnglishText = !!q.text && showEnglish && (q.medium !== 'Urdu' || paperLanguage === 'English');
+  const showUrduText = !!q.textUrdu && showUrdu && (q.medium !== 'English' || paperLanguage === 'Urdu');
+  const showEnglishOption = (opt?: string) => !!opt && showEnglish && (q.medium !== 'Urdu' || paperLanguage === 'English');
+  const showUrduOption = (opt?: string) => !!opt && showUrdu && (q.medium === 'Urdu' || q.medium === 'Bilingual' || paperLanguage === 'Urdu');
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col select-none">
       <header className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex justify-between items-center sticky top-0 z-10 shadow-sm">
@@ -406,16 +416,22 @@ const OnlineExamPortal: React.FC<OnlineExamPortalProps> = ({ paperId, onComplete
               <div className="p-6 md:p-8">
                 {/* Question Text - Language Aware */}
                 <div className="mb-6">
-                  {/* Show English if medium is English or Bilingual */}
-                  {(q.text && (q.medium !== 'Urdu')) && (
+                  {/* Show English if medium is English or Bilingual (and the paper isn't Urdu-only) */}
+                  {showEnglishText && (
                     <div className="text-lg md:text-xl font-bold text-gray-900 leading-relaxed">
                       <MathRenderer text={q.text} />
                     </div>
                   )}
-                  {/* Show Urdu if medium is Urdu or Bilingual */}
-                  {(q.textUrdu && (q.medium === 'Urdu' || q.medium === 'Bilingual')) && (
+                  {/* Show Urdu if medium is Urdu or Bilingual (and the paper isn't English-only) */}
+                  {showUrduText && (
                     <div className="text-xl md:text-2xl font-urdu text-gray-900 leading-loose text-right mt-3" dir="rtl">
-                      <MathRenderer text={q.textUrdu} />
+                      <MathRenderer text={q.textUrdu || ''} />
+                    </div>
+                  )}
+                  {/* Fallback: never leave the question blank if only the other language exists */}
+                  {!showEnglishText && !showUrduText && (q.text || q.textUrdu) && (
+                    <div className="text-lg md:text-xl font-bold text-gray-900 leading-relaxed">
+                      <MathRenderer text={q.text || q.textUrdu || ''} />
                     </div>
                   )}
                   {/* Show SVG/Image if present */}
@@ -446,10 +462,14 @@ const OnlineExamPortal: React.FC<OnlineExamPortalProps> = ({ paperId, onComplete
                             <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${isSelected ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-500'}`}>{letter}</span>
                             <div className="flex-1">
                               {/* Show English option if not Urdu-only */}
-                              {opt && q.medium !== 'Urdu' && <div className="text-gray-700 text-sm"><MathRenderer text={opt} inline /></div>}
+                              {showEnglishOption(opt) && <div className="text-gray-700 text-sm"><MathRenderer text={opt} inline /></div>}
                               {/* Show Urdu option if Urdu or Bilingual */}
-                              {optsUrdu[i] && (q.medium === 'Urdu' || q.medium === 'Bilingual') && (
+                              {showUrduOption(optsUrdu[i]) && (
                                 <div className="text-right font-urdu text-base text-gray-700 mt-1" dir="rtl"><MathRenderer text={optsUrdu[i]} inline /></div>
+                              )}
+                              {/* Fallback so the option is never empty */}
+                              {!showEnglishOption(opt) && !showUrduOption(optsUrdu[i]) && (opt || optsUrdu[i]) && (
+                                <div className="text-gray-700 text-sm"><MathRenderer text={opt || optsUrdu[i] || ''} inline /></div>
                               )}
                             </div>
                           </div>
@@ -578,7 +598,7 @@ const OnlineExamPortal: React.FC<OnlineExamPortalProps> = ({ paperId, onComplete
                     <div className="space-y-3">
                       {(q.matchingPairs ?? []).map((pair: any, i: number) => (
                         <div key={i} className="flex items-center gap-3">
-                          <div className="flex-1 p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm">{pair.left}</div>
+                          <div className="flex-1 p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm"><MathRenderer text={String(pair.left ?? '')} inline /></div>
                           <span className="text-gray-400 font-bold">➔</span>
                           <select disabled={isSaved} className="flex-1 p-3 bg-white border-2 border-gray-200 rounded-lg outline-none" value={answers[q.id]?.[i]?.right || ''}
                             onChange={e => {

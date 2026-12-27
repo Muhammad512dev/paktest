@@ -1135,9 +1135,33 @@ app.get('/api/blogs', async (req: any, res: any) => {
 });
 app.post('/api/blogs', authenticate, async (req: any, res: any) => {
     if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Forbidden' });
-    const blog = await prisma.blogPost.create({ data: req.body });
-    await cacheDelPattern('public:blogs*');
-    res.json(blog);
+    try {
+        const data = sanitizeBlogPayload(req.body);
+        const blog = await prisma.blogPost.create({
+            data: {
+                title: data.title || 'Untitled Post',
+                excerpt: data.excerpt ?? '',
+                content: data.content ?? '',
+                category: data.category ?? 'General',
+                author: data.author ?? 'PakParcha AI Team',
+                role: data.role ?? null,
+                readTime: data.readTime ?? '5 min read',
+                image: data.image ?? null,
+                featured: Boolean(data.featured),
+                ...(data.date ? { date: data.date } : {}),
+                // SEO defaults: meta title falls back to the post title, meta description to the excerpt.
+                metaTitle: data.metaTitle ?? (data.title || null),
+                metaDescription: data.metaDescription ?? (data.excerpt || null),
+                slug: data.slug ?? null,
+                tags: data.tags ?? []
+            }
+        });
+        await cacheDelPattern('public:blogs*');
+        res.json(blog);
+    } catch (e: any) {
+        console.error('Error creating blog:', e);
+        res.status(500).json({ error: e.message || 'Failed to create blog post' });
+    }
 });
 app.delete('/api/blogs/:id', authenticate, async (req: any, res: any) => {
     if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Forbidden' });
@@ -1148,7 +1172,16 @@ app.delete('/api/blogs/:id', authenticate, async (req: any, res: any) => {
 app.put('/api/blogs/:id', authenticate, async (req: any, res: any) => {
     try {
         if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Forbidden' });
-        const { id, createdAt, updatedAt, ...updateData } = req.body;
+        const updateData = sanitizeBlogPayload(req.body);
+        const current = await prisma.blogPost.findUnique({ where: { id: req.params.id } });
+        if (!current) return res.status(404).json({ error: 'Blog post not found' });
+        // Keep SEO fields populated: fall back to title / excerpt when cleared or missing.
+        if (updateData.metaTitle !== undefined || !current.metaTitle) {
+            updateData.metaTitle = updateData.metaTitle ?? (updateData.title ?? current.title) ?? null;
+        }
+        if (updateData.metaDescription !== undefined || !current.metaDescription) {
+            updateData.metaDescription = updateData.metaDescription ?? (updateData.excerpt ?? current.excerpt) ?? null;
+        }
         const updated = await prisma.blogPost.update({
             where: { id: req.params.id },
             data: updateData
@@ -1161,6 +1194,105 @@ app.put('/api/blogs/:id', authenticate, async (req: any, res: any) => {
     }
 });
 
+// ─── Content CMS helpers ─────────────────────────────────────────────────────
+// StudyNote.unit is an integer column while the CMS form posts strings (or an
+// empty string when left blank), which Prisma rejects with
+// "Invalid unit: Expected an integer, but received a string".
+const parseUnitValue = (value: any): number | null => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : null;
+    const raw = String(value).trim();
+    if (!raw) return null;
+    const match = raw.match(/\d+/);
+    if (!match) return null;
+    const parsed = parseInt(match[0], 10);
+    return Number.isFinite(parsed) ? parsed : null;
+};
+
+// Collapse duplicated prefixes so "Class Class 4" can never be stored.
+const normalizeGradeValue = (value: any): string =>
+    String(value ?? '').trim().replace(/\s+/g, ' ').replace(/^(class|grade)(\s+(?:class|grade))+/i, '$1');
+
+const cleanOptionalString = (value: any): string | null => {
+    if (value === null || value === undefined) return null;
+    const trimmed = String(value).trim();
+    return trimmed ? trimmed : null;
+};
+
+const NOTE_WRITABLE_FIELDS = ['title', 'subject', 'grade', 'board', 'noteType', 'book', 'author', 'fileUrl', 'description', 'scope', 'resource', 'status'] as const;
+
+const sanitizeNotePayload = (body: any, isCreate = false) => {
+    const data: any = {};
+    for (const key of NOTE_WRITABLE_FIELDS) {
+        if (body?.[key] !== undefined) {
+            data[key] = typeof body[key] === 'string' ? body[key].trim() : body[key];
+        }
+    }
+    if (body && 'unit' in body) data.unit = parseUnitValue(body.unit);
+
+    if (data.title !== undefined && !data.title) delete data.title;
+    if (data.subject !== undefined && !data.subject) delete data.subject;
+    if (data.grade !== undefined) {
+        data.grade = normalizeGradeValue(data.grade);
+        if (!data.grade) delete data.grade;
+    }
+    if (data.noteType !== undefined) data.noteType = cleanOptionalString(data.noteType);
+    if (data.board !== undefined) data.board = cleanOptionalString(data.board);
+    if (data.book !== undefined) data.book = cleanOptionalString(data.book);
+    if (data.fileUrl !== undefined) data.fileUrl = cleanOptionalString(data.fileUrl);
+    if (data.description !== undefined) data.description = cleanOptionalString(data.description);
+    if (data.resource !== undefined) data.resource = cleanOptionalString(data.resource);
+    if (data.scope !== undefined) {
+        const scope = cleanOptionalString(data.scope);
+        data.scope = scope ? scope.toUpperCase() : null;
+    }
+    if (data.author !== undefined) data.author = cleanOptionalString(data.author);
+    if (data.status !== undefined) {
+        data.status = String(data.status || '').toUpperCase() === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+    }
+
+    if (isCreate && !data.author) data.author = 'ExamForge';
+    // `author` is NOT NULL in the database – never push null on update.
+    if (!isCreate && data.author === null) delete data.author;
+    return data;
+};
+
+const getOptionalAuthUser = (req: any): any => {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) return null;
+    try { return jwt.verify(token, JWT_SECRET) as any; } catch { return null; }
+};
+
+const BLOG_WRITABLE_FIELDS = ['title', 'excerpt', 'content', 'category', 'author', 'role', 'readTime', 'image', 'featured', 'date', 'metaTitle', 'metaDescription', 'slug', 'tags'] as const;
+
+const sanitizeBlogPayload = (body: any) => {
+    const data: any = {};
+    for (const key of BLOG_WRITABLE_FIELDS) {
+        if (body?.[key] !== undefined) data[key] = body[key];
+    }
+    if (data.title !== undefined) data.title = String(data.title || '').trim();
+    if (data.excerpt !== undefined) data.excerpt = String(data.excerpt || '').trim();
+    if (data.category !== undefined) data.category = String(data.category || '').trim() || 'General';
+    if (data.author !== undefined) data.author = String(data.author || '').trim() || 'PakParcha AI Team';
+    if (data.metaTitle !== undefined) data.metaTitle = cleanOptionalString(data.metaTitle);
+    if (data.metaDescription !== undefined) data.metaDescription = cleanOptionalString(data.metaDescription);
+    if (data.slug !== undefined) {
+        const slug = cleanOptionalString(data.slug);
+        data.slug = slug ? slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') : null;
+    }
+    if (data.tags !== undefined) {
+        const raw = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(',');
+        data.tags = raw.map((t: any) => String(t || '').trim()).filter(Boolean);
+    }
+    if (data.date !== undefined) {
+        const d = new Date(data.date);
+        data.date = Number.isNaN(d.getTime()) ? undefined : d;
+        if (data.date === undefined) delete data.date;
+    }
+    return data;
+};
+
 app.get('/api/notes', async (req: any, res: any) => {
     try {
         const search = String(req.query.search || '').trim();
@@ -1169,9 +1301,15 @@ app.get('/api/notes', async (req: any, res: any) => {
         const board = String(req.query.board || '').trim();
         const noteType = String(req.query.noteType || '').trim();
 
-        const cacheKey = `notes:s=${search}:sub=${subject}:g=${grade}:b=${board}:nt=${noteType}`;
+        // Drafts are only returned to an authenticated Super Admin using the CMS.
+        const wantsDrafts = String(req.query.includeDrafts || '') === 'true';
+        const requester = wantsDrafts ? getOptionalAuthUser(req) : null;
+        const isAdminRequest = wantsDrafts && requester?.role === 'SUPER_ADMIN';
+
+        const cacheKey = `notes:${isAdminRequest ? 'adm' : 'pub'}:s=${search}:sub=${subject}:g=${grade}:b=${board}:nt=${noteType}`;
         const notes = await getOrSet(cacheKey, 900, async () => {
             const where: any = {};
+            if (!isAdminRequest) where.status = { not: 'DRAFT' };
             if (subject) where.subject = { contains: subject, mode: 'insensitive' };
             
             if (grade) {
@@ -1242,23 +1380,11 @@ app.get('/api/notes', async (req: any, res: any) => {
 app.post('/api/notes', authenticate, async (req: any, res: any) => {
     try {
         if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Forbidden' });
-        const { title, subject, grade, board, noteType, book, author, fileUrl, description } = req.body;
-        if (!title || !subject || !grade) {
+        const data = sanitizeNotePayload(req.body, true);
+        if (!data.title || !data.subject || !data.grade) {
             return res.status(400).json({ error: 'Title, subject, and grade are required' });
         }
-        const note = await prisma.studyNote.create({
-            data: {
-                title,
-                subject,
-                grade,
-                board: board || null,
-                noteType: noteType || null,
-                book: book || null,
-                author: author || 'ExamForge',
-                fileUrl: fileUrl || null,
-                description: description || null
-            }
-        });
+        const note = await prisma.studyNote.create({ data });
         await cacheDelPattern('notes:*');
         res.json(note);
     } catch (e: any) {
@@ -1282,7 +1408,12 @@ app.delete('/api/notes/:id', authenticate, async (req: any, res: any) => {
 app.put('/api/notes/:id', authenticate, async (req: any, res: any) => {
     try {
         if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Forbidden' });
-        const { id, createdAt, updatedAt, ...updateData } = req.body;
+        const updateData = sanitizeNotePayload(req.body);
+        for (const required of ['title', 'subject', 'grade'] as const) {
+            if (req.body?.[required] !== undefined && !updateData[required]) {
+                return res.status(400).json({ error: `${required.charAt(0).toUpperCase() + required.slice(1)} cannot be empty` });
+            }
+        }
         const updated = await prisma.studyNote.update({
             where: { id: req.params.id },
             data: updateData
@@ -2675,11 +2806,21 @@ app.get('/api/questions', authenticate, questionLimiter as any, async (req: any,
         
         if (req.query.subject) {
             const rawSub = req.query.subject;
-            if (Array.isArray(rawSub)) {
-                where.subject = { in: rawSub };
-            } else {
-                where.subject = { equals: rawSub, mode: 'insensitive' };
-            }
+            const requested = (Array.isArray(rawSub) ? rawSub : [rawSub]).map(String).filter(Boolean);
+            // Questions store the canonical subject name, so resolve the (possibly
+            // differently-cased) filter against the curriculum and match exactly.
+            // A case-insensitive ILIKE here cannot use the (classLevel, subject, createdAt)
+            // index and costs ~350ms per request over the full question bank.
+            const known: { name: string }[] = requested.length
+                ? await prisma.subject.findMany({
+                    where: { OR: requested.map((s: string) => ({ name: { equals: s, mode: 'insensitive' } })) },
+                    select: { name: true },
+                    distinct: ['name'],
+                })
+                : [];
+            const names = known.length ? known.map((k) => k.name) : requested;
+            if (names.length === 1) where.subject = names[0];
+            else if (names.length > 1) where.subject = { in: names };
         }
         if (req.query.classLevel) {
             const rawCls = req.query.classLevel;
@@ -2694,7 +2835,17 @@ app.get('/api/questions', authenticate, questionLimiter as any, async (req: any,
                 }
                 return [trimmed];
             };
-            const expanded = Array.from(new Set(inputArr.flatMap((c: string) => expandCls(c))));
+            const expandedCandidates = Array.from(new Set(inputArr.flatMap((c: string) => expandCls(c))));
+            // Resolve to the stored canonical class name so the query uses the
+            // (classLevel, subject, createdAt) index instead of scanning by date.
+            const knownClasses: { name: string }[] = expandedCandidates.length
+                ? await prisma.classLevel.findMany({
+                    where: { OR: expandedCandidates.map((v: string) => ({ name: { equals: v, mode: 'insensitive' } })) },
+                    select: { name: true },
+                    distinct: ['name'],
+                })
+                : [];
+            const expanded = knownClasses.length ? knownClasses.map((c) => c.name) : expandedCandidates;
             where.classLevel = expanded.length === 1 ? expanded[0] : { in: expanded };
         }
         if (req.query.type && req.query.type !== 'All') {
@@ -2743,31 +2894,42 @@ app.get('/api/questions', authenticate, questionLimiter as any, async (req: any,
         const schoolKey = req.user?.schoolId || 'global';
         const useCache = !q && !req.query.source; // Don't cache free-text or dynamic source queries
         const cacheKey = `questions:${schoolKey}:p${page}:ps${pageSize}:sub=${req.query.subject || ''}:cls=${req.query.classLevel || ''}:typ=${req.query.type || ''}:dif=${req.query.difficulty || ''}:med=${req.query.medium || ''}:src=${req.query.source || ''}`;
-        // Bypass cache if source filter applied (sources array needs fresh data)
-        const result = await getOrSet(
-            cacheKey,
-            useCache ? 600 : 0, // 10 min TTL for filtered queries, 0 for searches (bypasses cache)
-            async () => {
-                const [questions, total] = await Promise.all([
-                    prisma.question.findMany({
-                        where,
-                        orderBy: { createdAt: 'desc' },
-                        skip,
-                        take: pageSize
-                    }),
-                    prisma.question.count({ where })
-                ]);
-                return {
-                    data: questions,
-                    pagination: {
-                        page,
-                        pageSize,
-                        total,
-                        pages: Math.ceil(total / pageSize)
-                    }
-                };
-            }
-        );
+
+        const runQuery = async (db: any) => {
+            const [questions, total] = await Promise.all([
+                db.question.findMany({
+                    where,
+                    // Free-text results have no meaningful time order; ordering by id keeps
+                    // paging stable while letting the trigram indexes drive the scan.
+                    orderBy: q ? { id: 'asc' } : { createdAt: 'desc' },
+                    skip,
+                    take: pageSize
+                }),
+                db.question.count({ where })
+            ]);
+            return {
+                data: questions,
+                pagination: {
+                    page,
+                    pageSize,
+                    total,
+                    pages: Math.ceil(total / pageSize)
+                }
+            };
+        };
+
+        // Free-text search matches a few hundred of 205k rows. With a small LIMIT the
+        // planner prefers walking the primary-key index to satisfy ORDER BY id and
+        // filters ~200k rows (~1.2s); forcing bitmap scans over the trigram indexes
+        // returns the same page in ~20ms. SET LOCAL reverts when the transaction ends.
+        const result = useCache
+            ? await getOrSet(cacheKey, 600, () => runQuery(prisma))
+            : q
+                ? await prisma.$transaction(async (tx: any) => {
+                    await tx.$executeRawUnsafe('SET LOCAL enable_indexscan = off');
+                    return runQuery(tx);
+                }, { timeout: 20000 })
+                : await runQuery(prisma);
 
         res.json(result);
     } catch (e) {
@@ -3254,7 +3416,7 @@ app.post('/api/papers', authenticate, async (req: any, res: any) => {
                 isOnline: Boolean(data.isOnline),
                 onlineStartDate: data.onlineStartDate ? new Date(data.onlineStartDate) : null,
                 onlineEndDate: data.onlineEndDate ? new Date(data.onlineEndDate) : null,
-                languageMode: data.languageMode || 'Bilingual',
+                languageMode: data.languageMode || data.languageMedium || 'Bilingual',
                 printConfig: data.printConfig || {},
                 schoolId: targetSchoolId,
                 userId: req.user.id,

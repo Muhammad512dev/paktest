@@ -408,6 +408,9 @@ export interface ExamPaper {
   examDate?: string;
   testType?: string;
   isOnline?: boolean;
+  /** Paper language saved with the paper (English / Urdu / Bilingual). */
+  languageMode?: 'English' | 'Urdu' | 'Bilingual';
+  languageMedium?: 'English' | 'Urdu' | 'Bilingual';
 }
 
 export interface SavedPaper {

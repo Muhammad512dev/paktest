@@ -630,17 +630,19 @@ export const deleteBlog = async (id: string) => {
   return handleResponse(res);
 };
 
-export const getNotes = async (params?: { search?: string; subject?: string; grade?: string; board?: string; noteType?: string }) => {
+export const getNotes = async (params?: { search?: string; subject?: string; grade?: string; board?: string; noteType?: string; includeDrafts?: boolean }) => {
   const sp = new URLSearchParams();
   if (params?.search) sp.set('search', params.search);
   if (params?.subject) sp.set('subject', params.subject);
   if (params?.grade) sp.set('grade', params.grade);
   if (params?.board) sp.set('board', params.board);
   if (params?.noteType) sp.set('noteType', params.noteType);
+  // CMS only: asks the API for draft records too (server checks the Super Admin token).
+  if (params?.includeDrafts) sp.set('includeDrafts', 'true');
   const qs = sp.toString();
 
-  return getCached(`notes_${qs}`, async () => {
-    const res = await fetch(`${API_URL}/api/notes${qs ? `?${qs}` : ''}`);
+  return getCached(`notes_${params?.includeDrafts ? 'cms_' : ''}${qs}`, async () => {
+    const res = await fetch(`${API_URL}/api/notes${qs ? `?${qs}` : ''}`, params?.includeDrafts ? { headers: getHeaders() } : undefined);
     return handleResponse(res);
   }, 5 * 60 * 1000);
 };

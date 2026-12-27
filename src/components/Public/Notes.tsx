@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { getNotes, getPublicCurriculum } from '../../services/dataService';
 import { Syllabus, ClassLevel } from '../../types';
+import { formatGradeLabel } from '../../utils/format';
 
 const Notes: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -127,9 +128,7 @@ const Notes: React.FC = () => {
           const sb = normalizeText(selectedBoard);
           if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return;
         }
-        let g = String(n.grade).trim();
-        if (/^\d+$/.test(g)) g = `Class ${g}`;
-        classSet.add(g);
+        classSet.add(formatGradeLabel(n.grade));
       }
     });
 
@@ -495,7 +494,7 @@ const Notes: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-black text-indigo-600 uppercase tracking-widest bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
-                {selectedNoteModal.grade || selectedClass || 'CLASS'} NOTES
+                {formatGradeLabel(selectedNoteModal.grade || selectedClass) || 'CLASS'} NOTES
               </span>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
                 <Sparkles size={13} /> SNC 2025–2026 Syllabus Aligned
@@ -610,7 +609,7 @@ const Notes: React.FC = () => {
             <div className="prose prose-slate max-w-none text-slate-700 text-sm leading-relaxed whitespace-pre-line bg-slate-50 p-6 rounded-2xl border border-slate-200">
               {selectedNoteModal.description || selectedNoteModal.content || `
 ### Detailed Course Overview:
-These study notes for **${selectedNoteModal.subject || 'this subject'} (Class ${selectedNoteModal.grade || selectedClass || '9/10/11/12'})** provide a complete revision and practice pack tailored specifically to help students excel in their annual board examinations.
+These study notes for **${selectedNoteModal.subject || 'this subject'} (${formatGradeLabel(selectedNoteModal.grade || selectedClass) || 'Class 9/10/11/12'})** provide a complete revision and practice pack tailored specifically to help students excel in their annual board examinations.
               `}
             </div>
 
@@ -1002,7 +1001,7 @@ These study notes for **${selectedNoteModal.subject || 'this subject'} (Class ${
                       {/* Top Badges */}
                       <div className="flex items-center justify-between gap-1 w-full mb-3">
                         <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
-                          {note.grade || selectedClass}
+                          {formatGradeLabel(note.grade || selectedClass)}
                         </span>
                         {note.unit && (
                           <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60">

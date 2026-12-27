@@ -12,6 +12,7 @@ import {
 } from '../services/dataService';
 import { generatePaperFromDocument, AISectionRequest } from '../services/geminiService';
 import { MOCK_SCHOOLS } from '../constants';
+import { sortByNaturalName, sortChapters, sortGrades } from '../utils/format';
 import PaperEditor from './PaperEditor';
 
 interface GeneratePaperProps {
@@ -224,21 +225,21 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
       return true;
    };
 
-   // Filtering Logic for Wizard
-   const filteredClasses = useMemo(() => classes.filter(c => c.syllabusId === state.selectedSyllabus), [classes, state.selectedSyllabus]);
-   const filteredSubjects = useMemo(() => subjects.filter(s => s.classId === state.selectedClass), [subjects, state.selectedClass]);
-   const relevantChapters = useMemo(() => allChapters.filter(c => c.subjectId === state.selectedSubject), [allChapters, state.selectedSubject]);
+   // Filtering Logic for Wizard (always naturally sorted: Class 2 before Class 10, Chapter 2 before Chapter 10)
+   const filteredClasses = useMemo(() => sortGrades(classes.filter(c => c.syllabusId === state.selectedSyllabus), c => c.name), [classes, state.selectedSyllabus]);
+   const filteredSubjects = useMemo(() => sortByNaturalName(subjects.filter(s => s.classId === state.selectedClass), s => s.name), [subjects, state.selectedClass]);
+   const relevantChapters = useMemo(() => sortChapters(allChapters.filter(c => c.subjectId === state.selectedSubject), c => c.name), [allChapters, state.selectedSubject]);
 
    // Pairing schemes are filtered by subject and Old/New version. Missing version means legacy OLD.
-   const relevantSchemes = useMemo(() => allSchemes.filter(s => s.subjectId === state.selectedSubject), [allSchemes, state.selectedSubject]);
+   const relevantSchemes = useMemo(() => sortByNaturalName(allSchemes.filter(s => s.subjectId === state.selectedSubject), s => s.name), [allSchemes, state.selectedSubject]);
    const versionedSchemes = useMemo(() => relevantSchemes.filter(s => (s.schemeVersion || 'OLD') === (state.selectedSchemeVersion || 'NEW')), [relevantSchemes, state.selectedSchemeVersion]);
    const globalSchemes = useMemo(() => versionedSchemes.filter(s => s.isGlobal), [versionedSchemes]);
    const customSchemes = useMemo(() => versionedSchemes.filter(s => !s.isGlobal), [versionedSchemes]);
    const selectedScheme = useMemo(() => relevantSchemes.find(s => s.id === state.selectedSchemeId), [relevantSchemes, state.selectedSchemeId]);
 
    // Filtering Logic for AI Agent (Independent Selection)
-   const aiFilteredClasses = useMemo(() => classes.filter(c => !state.selectedSyllabus || c.syllabusId === state.selectedSyllabus), [classes, state.selectedSyllabus]);
-   const aiFilteredSubjects = useMemo(() => subjects.filter(s => !state.selectedClass || s.classId === state.selectedClass), [subjects, state.selectedClass]);
+   const aiFilteredClasses = useMemo(() => sortGrades(classes.filter(c => !state.selectedSyllabus || c.syllabusId === state.selectedSyllabus), c => c.name), [classes, state.selectedSyllabus]);
+   const aiFilteredSubjects = useMemo(() => sortByNaturalName(subjects.filter(s => !state.selectedClass || s.classId === state.selectedClass), s => s.name), [subjects, state.selectedClass]);
 
    // Dynamic Question Types Filtering based on Repository Content
    const availableTypesForConfig = useMemo(() => {
@@ -272,7 +273,9 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
 
    const getSubtopicsForChapter = (chapterIdOrName: string) => {
       const chapterObj = relevantChapters.find(c => c.id === chapterIdOrName || c.name === chapterIdOrName);
-      if (chapterObj) return allTopics.filter(t => t.chapterId === chapterObj.id).map(t => t.name);
+      if (chapterObj) {
+         return sortByNaturalName(allTopics.filter(t => t.chapterId === chapterObj.id).map(t => t.name));
+      }
       return [];
    };
 
@@ -1514,7 +1517,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                <div>
                   <h2 className="text-3xl font-black text-gray-900 tracking-tight">Step 4: Select Chapters &amp; Topics</h2>
                   <div className="flex items-center gap-3 mt-2 flex-wrap">
-                     <p className="text-gray-500 text-xs">Select individual chapters/topics or generate a Full Book Paper</p>
+                     <p className="text-slate-500 text-xs sm:text-sm font-medium">Select individual chapters/topics or generate a Full Book Paper</p>
                      {boardScheme ? (
                         <span className="text-[9px] px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 font-black uppercase border border-indigo-200 flex items-center gap-1">
                            <Sparkles size={8} /> {boardScheme.name}
@@ -1530,6 +1533,9 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                   </button>
                   <button onClick={() => setState(prev => ({ ...prev, selectedChapters: [], selectedTopics: [] }))} className="px-5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-black text-gray-400 uppercase tracking-widest hover:bg-gray-50 transition-all">Clear Selection</button>
                   <button onClick={handleSelectAllChapters} className="px-5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-black text-gray-700 uppercase tracking-widest hover:bg-gray-100 transition-all">Select All Topics (Normal)</button>
+                  <button onClick={initStructure} disabled={state.selectedChapters.length === 0} className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-2 shadow-lg shadow-emerald-200">
+                     Continue to Setup <ChevronRight size={14} />
+                  </button>
                   {boardScheme && (
                      <button onClick={handleFullPaperWithScheme} className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-indigo-700 transition-all flex items-center gap-2 shadow-lg shadow-indigo-200">
                         <Sparkles size={14} /> Full Book ({boardScheme.name})
@@ -1543,7 +1549,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                   <div key={idx} className={`p-5 bg-white rounded-[2rem] border-2 flex items-start gap-4 transition-all ${state.selectedChapters.includes(c.name) ? 'border-indigo-300 bg-indigo-50/20 shadow-md' : 'border-gray-100 hover:bg-gray-50/50'}`}>
                      <div onClick={() => handleChapterToggle(c.name)} className={`mt-1.5 w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all ${state.selectedChapters.includes(c.name) ? 'bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-200' : 'border-gray-200 bg-white'}`}>{state.selectedChapters.includes(c.name) && <Check size={16} strokeWidth={3} />}</div>
                      <div className="flex-1 min-w-0">
-                        <span onClick={() => handleChapterToggle(c.name)} className="font-black block text-xl text-gray-900 cursor-pointer leading-tight mb-3">{c.name}</span>
+                        <span onClick={() => handleChapterToggle(c.name)} className="block text-[13px] sm:text-sm font-bold uppercase tracking-wide text-slate-800 cursor-pointer leading-snug mb-3">{c.name}</span>
                         <div className="flex flex-wrap gap-2">
                            {getSubtopicsForChapter(c.id).map((sub, i) => (
                               <span key={i} onClick={() => {
@@ -1553,7 +1559,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                                     const newChapters = !isSelected && !prev.selectedChapters.includes(c.name) ? [...prev.selectedChapters, c.name] : prev.selectedChapters;
                                     return { ...prev, selectedTopics: newTopics, selectedChapters: newChapters };
                                  });
-                              }} className={`text-[10px] px-3 py-1.5 rounded-xl border-2 cursor-pointer transition-all font-black uppercase tracking-widest ${state.selectedTopics.includes(sub) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-400 border-gray-100 hover:border-indigo-200'}`}>{sub}</span>
+                              }} className={`text-[11px] px-3 py-1.5 rounded-lg border cursor-pointer transition-all font-medium tracking-normal ${state.selectedTopics.includes(sub) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-300 hover:text-indigo-700'}`}>{sub}</span>
                            ))}
                         </div>
                      </div>

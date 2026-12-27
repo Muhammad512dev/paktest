@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { getNotes, getPublicCurriculum } from '../../services/dataService';
 import { Syllabus, ClassLevel } from '../../types';
+import { formatGradeLabel } from '../../utils/format';
 
 const Books: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -127,9 +128,7 @@ const Books: React.FC = () => {
           const sb = normalizeText(selectedBoard);
           if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return;
         }
-        let g = String(b.grade).trim();
-        if (/^\d+$/.test(g)) g = `Class ${g}`;
-        classSet.add(g);
+        classSet.add(formatGradeLabel(b.grade));
       }
     });
 
@@ -460,7 +459,7 @@ const Books: React.FC = () => {
               className={`cursor-pointer hover:text-indigo-600 ${currentStep === 2 ? 'text-indigo-600 font-bold' : ''}`}
               onClick={() => updateRouteUrl(selectedBoard, selectedClass, '', 3)}
             >
-              Class {selectedClass}
+              {formatGradeLabel(selectedClass)}
             </span>
           )}
           {selectedSubject && <span>/</span>}
@@ -484,7 +483,7 @@ const Books: React.FC = () => {
               </span>
               {selectedBookModal.grade && (
                 <span className="text-xs font-black text-emerald-600 uppercase tracking-widest bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                  Class {selectedBookModal.grade}
+                  {formatGradeLabel(selectedBookModal.grade)}
                 </span>
               )}
             </div>
@@ -747,7 +746,7 @@ const Books: React.FC = () => {
             <div className="space-y-6 animate-in fade-in zoom-in-95 duration-200">
               <div className="text-center max-w-xl mx-auto space-y-2">
                 <span className="text-xs font-black uppercase tracking-widest text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
-                  Step 3 of 4 • {selectedBoard} • Class {selectedClass}
+                  Step 3 of 4 • {selectedBoard} • {formatGradeLabel(selectedClass)}
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-black text-slate-900">Select Subject</h2>
                 <p className="text-xs sm:text-sm text-slate-500">
@@ -802,7 +801,7 @@ const Books: React.FC = () => {
                     </span>
                     {selectedClass && (
                       <span className="text-xs font-black text-emerald-600 uppercase tracking-wider bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-100">
-                        Class {selectedClass}
+                        {formatGradeLabel(selectedClass)}
                       </span>
                     )}
                     {selectedSubject && (
@@ -1005,7 +1004,7 @@ const Books: React.FC = () => {
                           <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2">
                             {book.grade && (
                               <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                Class {book.grade}
+                                {formatGradeLabel(book.grade)}
                               </span>
                             )}
                             {book.board && (

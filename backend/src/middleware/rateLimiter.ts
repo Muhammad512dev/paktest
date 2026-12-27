@@ -11,12 +11,26 @@
 
 import rateLimit from 'express-rate-limit';
 
+// Limits are configurable so a deployment can widen them for school networks
+// (many students behind one NAT IP) without changing code.
+const num = (value: string | undefined, fallback: number): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+const GLOBAL_MAX = num(process.env.RATE_LIMIT_GLOBAL_MAX, 3000);
+const QUESTION_MAX = num(process.env.RATE_LIMIT_QUESTION_MAX, 200);
+const AUTH_MAX = num(process.env.RATE_LIMIT_AUTH_MAX, 20);
+const AI_MAX = num(process.env.RATE_LIMIT_AI_MAX, 30);
+const SUBMIT_MAX = num(process.env.RATE_LIMIT_SUBMIT_MAX, 10);
+
+
 // ─── 1. Global API Rate Limiter ───────────────────────────────────────────────
 // 500 requests per 15 minutes per IP — generous for normal use,
 // blocks bots and DDoS attempts
 export const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 3000,
+  max: GLOBAL_MAX,
   standardHeaders: true,   // Return rate limit info in `RateLimit-*` headers
   legacyHeaders: false,
   message: {
@@ -35,7 +49,7 @@ export const globalLimiter = rateLimit({
 // Prevents brute-force password attacks
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20,
+  max: AUTH_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -50,7 +64,7 @@ export const authLimiter = rateLimit({
 // 200 is enough for a teacher generating multiple papers
 export const questionLimiter = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutes
-  max: 200,
+  max: QUESTION_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -64,7 +78,7 @@ export const questionLimiter = rateLimit({
 // 30 requests per 10 minutes per IP — AI calls are slow and costly
 export const aiLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 30,
+  max: AI_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -78,7 +92,7 @@ export const aiLimiter = rateLimit({
 // 10 submissions per hour per IP — prevents duplicate submission spam
 export const submitLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10,
+  max: SUBMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

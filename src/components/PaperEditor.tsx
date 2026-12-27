@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ExamPaper, Question, PaperSectionConfig, Difficulty, User, QuestionSource, SavedPaper, QuestionType, Syllabus, ClassLevel, Subject, getDefaultSectionInstruction } from '../types';
 import { getQuestions, getChapters, getTopics, savePaper, getQuestionTypes, getClasses, getSubjects } from '../services/dataService';
+import { sortByNaturalName } from '../utils/format';
 import PrintPreview from './PrintPreview';
 import MathRenderer from './MathRenderer';
 
@@ -145,6 +146,8 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
       testType: currentPaper.testType || 'Monthly Test',
       isOnline: currentPaper.isOnline || false,
       languageMedium: (() => {
+         if ((currentPaper as any).languageMode) return (currentPaper as any).languageMode;
+         if ((currentPaper as any).languageMedium) return (currentPaper as any).languageMedium;
          const mediums = Object.values(currentPaper.structure || {}).map((s: any) => s.languageMedium).filter(Boolean) as Array<'English' | 'Urdu' | 'Bilingual'>;
          if (mediums.length === 0) return 'Bilingual';
          const first = mediums[0];
@@ -656,6 +659,9 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
          testType: saveForm.testType,
          durationMinutes: saveForm.durationMinutes,
          isOnline: saveForm.isOnline,
+         // Persist the chosen paper language so the student portal shows one language only.
+         languageMedium: saveForm.languageMedium,
+         languageMode: saveForm.languageMedium,
          structure: structureWithLanguage
       };
 
@@ -923,7 +929,7 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
                                     const paperSubject = subjects.find(s => s.name === paper.subject && (!paper.classLevel || s.classId === classes.find(c => c.name === paper.classLevel)?.id));
                                     const targetChap = (paperSubject ? allChapters.find(c => c.name === chap && c.subjectId === paperSubject.id) : null) || allChapters.find(c => c.name === chap);
                                     const chapterId = targetChap?.id;
-                                    const topicsInChapter = allTopics.filter(t => t.chapterId === chapterId);
+                                    const topicsInChapter = sortByNaturalName(allTopics.filter(t => t.chapterId === chapterId), t => t.name);
 
                                     return (
                                        <div key={chap} className="flex flex-col bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden min-w-[200px] max-w-xs flex-1">

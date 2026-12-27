@@ -607,6 +607,13 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ user, initialTab })
                             const qMedium = ans.questionMedium || found.medium || 'English';
                             const qCorrectKey = String(ans.questionCorrectAnswer || found.correctAnswer || '').trim();
 
+                            // Respect the language the paper was saved with.
+                            const paperLanguage = (((viewingResult.paper as any)?.languageMode || (viewingResult.paper as any)?.languageMedium || 'Bilingual') as 'English' | 'Urdu' | 'Bilingual');
+                            const showEnglish = paperLanguage !== 'Urdu';
+                            const showUrdu = paperLanguage !== 'English';
+                            const showEnglishQuestion = showEnglish && (qMedium !== 'Urdu' || paperLanguage === 'English');
+                            const showUrduQuestion = showUrdu && (qMedium !== 'English' || paperLanguage === 'Urdu');
+
                             const rawOpts = ans.questionOptions || found.options || [];
                             const rawOptsUrdu = ans.questionOptionsUrdu || found.optionsUrdu || [];
 
@@ -640,10 +647,20 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ user, initialTab })
 
                                     <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200 mb-3">
                                       <span className="print-label no-screen">Question:</span>
-                                      <p className="text-gray-700 font-medium">
-                                        {question.text ? renderFormattedText(question.text) : 'Question text not available'}
-                                      </p>
-                                      {question.textUrdu && <p className="text-gray-600 font-urdu mt-2 text-right">{question.textUrdu}</p>}
+                                      {showEnglishQuestion && question.text && (
+                                        <p className="text-gray-700 font-medium">{renderFormattedText(question.text)}</p>
+                                      )}
+                                      {showUrduQuestion && question.textUrdu && (
+                                        <div className="text-gray-600 font-urdu mt-2 text-right" dir="rtl">
+                                          <MathRenderer text={question.textUrdu} />
+                                        </div>
+                                      )}
+                                      {!showEnglishQuestion && !showUrduQuestion && (question.text || question.textUrdu) && (
+                                        <p className="text-gray-700 font-medium">{renderFormattedText(question.text || question.textUrdu)}</p>
+                                      )}
+                                      {!question.text && !question.textUrdu && (
+                                        <p className="text-gray-700 font-medium">Question text not available</p>
+                                      )}
 
                                       {/* MCQ OPTIONS DISPLAY */}
                                       {question.type === 'MCQ' && (
@@ -717,7 +734,12 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ user, initialTab })
                                                   }`}>
                                                   <div className="flex gap-2 items-center">
                                                     <span className={`font-black text-[10px] ${isCorrect ? 'text-emerald-600' : 'text-indigo-600'}`}>{letter}.</span>
-                                                    <div className={`flex-1 text-xs ${isStudentPick || isCorrect ? 'font-bold' : ''}`}><MathRenderer text={opt} inline /></div>
+                                                    {showEnglishQuestion && (
+                                                      <div className={`flex-1 text-xs ${isStudentPick || isCorrect ? 'font-bold' : ''}`}><MathRenderer text={opt} inline /></div>
+                                                    )}
+                                                    {!showEnglishQuestion && !(optUrdu && showUrduQuestion) && (opt || optUrdu) && (
+                                                      <div className={`flex-1 text-xs ${isStudentPick || isCorrect ? 'font-bold' : ''}`}><MathRenderer text={opt || optUrdu} inline /></div>
+                                                    )}
                                                     {isCorrect && (
                                                       <span className="text-[8px] uppercase text-emerald-600 font-black flex items-center gap-1">
                                                         {isStudentPick ? <CheckCircle size={10} /> : null} Correct Answer
@@ -729,7 +751,7 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ user, initialTab })
                                                       </span>
                                                     )}
                                                   </div>
-                                                  {optUrdu && (
+                                                  {optUrdu && showUrduQuestion && (
                                                     <div className="text-right font-urdu text-sm text-gray-600 mt-1" dir="rtl">
                                                       <MathRenderer text={optUrdu} inline />
                                                     </div>
@@ -786,11 +808,13 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ user, initialTab })
                                                 <p className="text-[9px] font-black text-emerald-700 uppercase tracking-widest mb-1">Correct Answer</p>
                                                 <div className="text-xs font-bold">
                                                   {displayLetter ? `${displayLetter}. ` : ''}
-                                                  {displayText ? renderFormattedText(displayText) : (rawKey ? renderFormattedText(rawKey) : 'No key available.')}
+                                                  {showEnglishQuestion
+                                                    ? (displayText ? renderFormattedText(displayText) : (rawKey ? renderFormattedText(rawKey) : (displayUrdu ? '' : 'No key available.')))
+                                                    : (displayUrdu ? '' : (rawKey ? renderFormattedText(rawKey) : 'No key available.'))}
                                                 </div>
-                                                {displayUrdu && (
+                                                {displayUrdu && showUrduQuestion && (
                                                   <div className="text-right font-urdu text-sm mt-1" dir="rtl">
-                                                    {displayUrdu}
+                                                    <MathRenderer text={displayUrdu} inline />
                                                   </div>
                                                 )}
                                               </div>

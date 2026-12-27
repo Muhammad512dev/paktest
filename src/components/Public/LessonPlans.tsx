@@ -2,6 +2,47 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Search, FileText, Download, Filter, BookOpen, Layers, GraduationCap, ArrowRight, ChevronLeft, ChevronRight, Loader2, ArrowDownCircle, CheckCircle2 } from 'lucide-react';
 import { getNotes, getPublicCurriculum } from '../../services/dataService';
 import { Syllabus, ClassLevel } from '../../types';
+import { formatMarkdownToHtml } from '../../utils/markdown';
+import { formatGradeLabel } from '../../utils/format';
+
+/** Google Drive links need /preview for embedding, direct links open as-is. */
+const getPlanPdfUrl = (fileUrl: string): string => {
+  const url = String(fileUrl || '').trim();
+  if (!url) return '';
+  return url.includes('drive.google.com') ? url.replace('/view', '/preview') : url;
+};
+
+const normalizePlanTitle = (title: string) =>
+  String(title || '')
+    .toLowerCase()
+    .replace(/\((pdf|new|updated)\)/gi, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * Newest plans first. When the same plan exists both with and without a PDF,
+ * keep the PDF-bearing record so the public list never shows an empty duplicate.
+ */
+const organizePlans = (plans: any[]): any[] => {
+  const sorted = [...(plans || [])].sort((a, b) => {
+    const ta = new Date(a?.createdAt || 0).getTime() || 0;
+    const tb = new Date(b?.createdAt || 0).getTime() || 0;
+    return tb - ta;
+  });
+  const groups = new Map<string, any[]>();
+  sorted.forEach(plan => {
+    const key = `${String(plan.grade || '').toLowerCase()}|${String(plan.subject || '').toLowerCase()}|${normalizePlanTitle(plan.title)}`;
+    const list = groups.get(key) || [];
+    list.push(plan);
+    groups.set(key, list);
+  });
+  const keepIds = new Set<string>();
+  groups.forEach(list => {
+    const withPdf = list.filter(p => p.fileUrl && String(p.fileUrl).trim());
+    (withPdf.length > 0 ? withPdf : list).forEach(p => keepIds.add(String(p.id)));
+  });
+  return sorted.filter(p => keepIds.has(String(p.id)));
+};
 
 const LessonPlans: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -60,7 +101,7 @@ const LessonPlans: React.FC = () => {
 
         if (isMounted) {
           setCurriculum({ syllabuses: currData?.syllabuses || [], classes: currData?.classes || [] });
-          setNotes(finalPlans);
+          setNotes(organizePlans(finalPlans));
         }
       } catch (err: any) {
         if (isMounted) {
@@ -118,9 +159,7 @@ const LessonPlans: React.FC = () => {
           const sb = normalizeText(selectedBoard);
           if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return;
         }
-        let g = String(n.grade).trim();
-        if (/^\d+$/.test(g)) g = `Class ${g}`;
-        classSet.add(g);
+        classSet.add(formatGradeLabel(n.grade));
       }
     });
 
@@ -438,7 +477,7 @@ const LessonPlans: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-black text-emerald-600 uppercase tracking-widest bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                {selectedPlanModal.grade || selectedClass || 'CLASS'} LESSON PLAN
+                {formatGradeLabel(selectedPlanModal.grade || selectedClass) || 'CLASS'} LESSON PLAN
               </span>
               <span className="text-xs font-bold text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-200">
                 {selectedPlanModal.subject || 'General'}
@@ -483,26 +522,55 @@ const LessonPlans: React.FC = () => {
       {/* PLAN DETAIL VIEW */}
       {selectedPlanModal ? (
         <div className="space-y-6">
-          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex justify-between items-center">
-            <div>
-              <h3 className="font-bold text-slate-800 text-base">{selectedPlanModal.title}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">{selectedPlanModal.grade} • {selectedPlanModal.subject} • Teaching Guide</p>
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap justify-between items-start gap-4">
+              <div>
+                <h3 className="font-bold text-slate-800 text-base">{selectedPlanModal.title}</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {formatGradeLabel(selectedPlanModal.grade)} • {selectedPlanModal.subject || 'General'} • Teaching Guide
+                  {selectedPlanModal.author ? ` • ${selectedPlanModal.author}` : ''}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedPlanModal.fileUrl && (
+                  <a
+                    href={getPlanPdfUrl(selectedPlanModal.fileUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-emerald-200 hover:scale-105 transition-all flex items-center gap-1.5"
+                  >
+                    <Download size={14} /> Open PDF / Download
+                  </a>
+                )}
+                <button 
+                  onClick={closePlanModal}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
+                >
+                  ← Back to List
+                </button>
+              </div>
             </div>
-            <button 
-              onClick={closePlanModal}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
-            >
-              ← Back to List
-            </button>
+
+            {/* Description body (HTML from CMS or markdown/plain text) */}
+            {selectedPlanModal.description && (
+              <div
+                className="border-t border-slate-100 pt-4 prose prose-sm max-w-none text-slate-700 leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: formatMarkdownToHtml(selectedPlanModal.description) }}
+              />
+            )}
           </div>
 
-          {selectedPlanModal.fileUrl && (
+          {selectedPlanModal.fileUrl ? (
             <div className="w-full h-[650px] bg-slate-900 rounded-3xl overflow-hidden shadow-xl border border-slate-800">
               <iframe
-                src={selectedPlanModal.fileUrl?.includes('drive.google.com') ? selectedPlanModal.fileUrl.replace('/view', '/preview') : selectedPlanModal.fileUrl}
+                src={getPlanPdfUrl(selectedPlanModal.fileUrl)}
                 className="w-full h-full border-0"
                 title="Lesson Plan Document Viewer"
               />
+            </div>
+          ) : (
+            <div className="p-8 bg-white rounded-3xl border border-slate-200 text-center text-sm font-bold text-slate-500">
+              No PDF has been attached to this lesson plan yet.
             </div>
           )}
         </div>
@@ -696,7 +764,7 @@ const LessonPlans: React.FC = () => {
                         <GraduationCap size={24} />
                       </div>
                       <h4 className="font-black text-slate-900 text-sm group-hover:text-emerald-600 transition-colors line-clamp-2">{plan.title}</h4>
-                      <p className="text-[11px] text-slate-400 font-semibold uppercase mt-1 tracking-wider">{plan.grade || selectedClass} • {plan.subject}</p>
+                      <p className="text-[11px] text-slate-400 font-semibold uppercase mt-1 tracking-wider">{formatGradeLabel(plan.grade || selectedClass)} • {plan.subject}</p>
                       
                       <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-center gap-2">
                         <button

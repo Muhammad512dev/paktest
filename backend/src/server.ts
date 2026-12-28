@@ -2777,6 +2777,57 @@ app.post('/api/curriculum/sync', authenticate, async (req: any, res: any) => {
 });
 
 // Questions â€” with Redis caching + rate limiting
+app.get('/api/questions/topic-counts', authenticate, questionLimiter as any, async (req: any, res: any) => {
+    try {
+        const where: any = {};
+        const subject = typeof req.query.subject === 'string' ? req.query.subject.trim() : '';
+        const classLevel = typeof req.query.classLevel === 'string' ? req.query.classLevel.trim() : '';
+
+        if (req.user?.role !== 'SUPER_ADMIN') {
+            where.AND = [{
+                OR: [{ schoolId: null }, { schoolId: req.user?.schoolId }]
+            }];
+        }
+
+        if (subject) {
+            const knownSubjects = await prisma.subject.findMany({
+                where: { name: { equals: subject, mode: 'insensitive' } },
+                select: { name: true },
+                distinct: ['name'],
+            });
+            where.subject = knownSubjects.length ? { in: knownSubjects.map((item: any) => item.name) } : subject;
+        }
+
+        if (classLevel) {
+            const match = classLevel.match(/\b([1-9]|1[0-2])\b/);
+            const candidates = match
+                ? [classLevel, match[1], `Class ${match[1]}`, `Grade ${match[1]}`, `class ${match[1]}`, `grade ${match[1]}`]
+                : [classLevel];
+            const knownClasses = await prisma.classLevel.findMany({
+                where: { OR: Array.from(new Set(candidates)).map(name => ({ name: { equals: name, mode: 'insensitive' } })) },
+                select: { name: true },
+                distinct: ['name'],
+            });
+            const names = knownClasses.length ? knownClasses.map((item: any) => item.name) : candidates;
+            where.classLevel = names.length === 1 ? names[0] : { in: names };
+        }
+
+        const grouped = await prisma.question.groupBy({
+            by: ['chapter', 'topic'],
+            where,
+            _count: { _all: true },
+        });
+        const topics = grouped
+            .filter((item: any) => item.chapter?.trim() && item.topic?.trim())
+            .map((item: any) => ({ chapter: item.chapter.trim(), topic: item.topic.trim(), count: item._count._all }));
+
+        res.json(topics);
+    } catch (e) {
+        console.error('Failed to count question topics:', e);
+        res.status(500).json({ error: 'Failed to load topics from the Question Bank' });
+    }
+});
+
 app.get('/api/questions/type-counts', authenticate, questionLimiter as any, async (req: any, res: any) => {
     try {
         const where: any = {};

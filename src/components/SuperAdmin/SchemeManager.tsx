@@ -4,7 +4,7 @@ import {
   Layers, Hash, CheckCircle2, Edit3, X, AlertCircle, GraduationCap, Settings2, Copy
 } from 'lucide-react';
 import { UserRole, User, PairingScheme, SchemeSectionDef, SchemePart, SchemeChapterRule, Topic } from '../../types';
-import { getSyllabuses, getClasses, getSubjects, getChapters, getTopics, getSchemes, createScheme, updateScheme, deleteScheme, getQuestionTypeCounts } from '../../services/dataService';
+import { getSyllabuses, getClasses, getSubjects, getChapters, getTopics, getSchemes, createScheme, updateScheme, deleteScheme, getQuestionTypeCounts, getQuestionTopicCounts } from '../../services/dataService';
 
 interface SchemeManagerProps {
   user: User;
@@ -48,6 +48,7 @@ const emptyRule = (): SchemeChapterRule => ({
 });
 
 const PART_LABELS = ['a', 'b', 'c', 'd', 'e'];
+const normalizeChapterName = (name: string) => name.toLowerCase().trim().replace(/^(?:chapter\s*)?\d+\s*[:.)-]?\s*/, '');
 
 export default function SchemeManager({ user }: SchemeManagerProps) {
   const [syllabuses, setSyllabuses] = useState<any[]>([]);
@@ -55,6 +56,9 @@ export default function SchemeManager({ user }: SchemeManagerProps) {
   const [subjects, setSubjects] = useState<any[]>([]);
   const [chapters, setChapters] = useState<any[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [questionBankTopics, setQuestionBankTopics] = useState<{ chapter: string; topic: string; count: number }[]>([]);
+  const [questionBankTopicsError, setQuestionBankTopicsError] = useState('');
+  const [questionBankTopicsLoading, setQuestionBankTopicsLoading] = useState(false);
   const [schemes, setSchemes] = useState<PairingScheme[]>([]);
   const [questionTypeCounts, setQuestionTypeCounts] = useState<{ type: string; count: number }[]>([]);
   const [questionTypeCountsLoading, setQuestionTypeCountsLoading] = useState(false);
@@ -106,23 +110,43 @@ export default function SchemeManager({ user }: SchemeManagerProps) {
       setQuestionTypeCounts([]);
       setQuestionTypeCountsError('');
       setQuestionTypeCountsLoading(false);
+      setQuestionBankTopics([]);
+      setQuestionBankTopicsError('');
+      setQuestionBankTopicsLoading(false);
       return;
     }
 
     let active = true;
     setQuestionTypeCounts([]);
+    setQuestionBankTopics([]);
     setQuestionTypeCountsLoading(true);
+    setQuestionBankTopicsLoading(true);
     setQuestionTypeCountsError('');
-    getQuestionTypeCounts({ classLevel, subject })
-      .then(counts => {
-        if (active) setQuestionTypeCounts(counts.filter(item => item.count > 0));
-      })
-      .catch(error => {
-        console.error('Failed to load available question type counts:', error);
-        if (active) setQuestionTypeCountsError('Could not load question types from the Question Bank.');
+    setQuestionBankTopicsError('');
+    Promise.allSettled([
+      getQuestionTypeCounts({ classLevel, subject }),
+      getQuestionTopicCounts({ classLevel, subject })
+    ])
+      .then(([typeResult, topicResult]) => {
+        if (!active) return;
+        if (typeResult.status === 'fulfilled') {
+          setQuestionTypeCounts(typeResult.value.filter(item => item.count > 0));
+        } else {
+          console.error('Failed to load available question type counts:', typeResult.reason);
+          setQuestionTypeCountsError('Could not load question types from the Question Bank.');
+        }
+        if (topicResult.status === 'fulfilled') {
+          setQuestionBankTopics(topicResult.value.filter(item => item.chapter && item.topic && item.count > 0));
+        } else {
+          console.error('Failed to load Question Bank topics:', topicResult.reason);
+          setQuestionBankTopicsError('Could not load topic names from the Question Bank.');
+        }
       })
       .finally(() => {
-        if (active) setQuestionTypeCountsLoading(false);
+        if (active) {
+          setQuestionTypeCountsLoading(false);
+          setQuestionBankTopicsLoading(false);
+        }
       });
 
     return () => { active = false; };
@@ -542,47 +566,61 @@ export default function SchemeManager({ user }: SchemeManagerProps) {
                                 {editorChapters.map(ch => {
                                   const chapterKey = `${sec.id}:${rIdx}:${ch.id}`;
                                   const chapterTopics = topics.filter(topic => topic.chapterId === ch.id);
+                                  const bankTopics = questionBankTopics.filter(topic => normalizeChapterName(topic.chapter) === normalizeChapterName(ch.name));
+                                  const topicChoices = [
+                                    ...chapterTopics.map(topic => ({
+                                      id: topic.id,
+                                      name: topic.name,
+                                      count: bankTopics.find(item => item.topic.toLowerCase() === topic.name.toLowerCase())?.count
+                                    })),
+                                    ...bankTopics
+                                      .filter(item => !chapterTopics.some(topic => topic.name.toLowerCase() === item.topic.toLowerCase()))
+                                      .map(item => ({ id: `bank-${ch.id}-${item.topic}`, name: item.topic, count: item.count }))
+                                  ];
                                   const selectedTopics = rule.topicSelections || [];
                                   const selectedTopicCount = selectedTopics.filter(selection => selection.chapter === ch.name).length;
+                                  const isWholeChapterSelected = rule.chapters.includes(ch.name) && selectedTopicCount === 0;
                                   const isChapterExpanded = expandedRuleChapter === chapterKey;
                                   return (
                                     <div key={ch.id} className="w-full">
                                       <div className="inline-flex items-center mr-1 mb-1">
-                                        <button type="button" onClick={() => {
-                                          const cur = rule.chapters.includes(ch.name);
-                                          updateChapterRule(idx, rIdx, {
-                                            chapters: cur ? rule.chapters.filter(c => c !== ch.name) : [...rule.chapters, ch.name],
-                                            topicSelections: cur ? selectedTopics.filter(selection => selection.chapter !== ch.name) : selectedTopics
-                                          });
-                                        }} className={`text-[9px] px-2 py-1 rounded-l-md border font-black transition-all ${rule.chapters.includes(ch.name) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-400 border-gray-200 hover:border-indigo-300'}`}>
-                                          {ch.name}
-                                        </button>
                                         <button type="button" title={`Show topics in ${ch.name}`} aria-expanded={isChapterExpanded}
                                           onClick={() => setExpandedRuleChapter(isChapterExpanded ? null : chapterKey)}
-                                          className={`px-1.5 py-1 rounded-r-md border border-l-0 transition-all ${rule.chapters.includes(ch.name) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-400 border-gray-200 hover:border-indigo-300'}`}>
+                                          className={`inline-flex items-center gap-1 text-[9px] px-2 py-1 rounded-l-md border font-black transition-all ${isChapterExpanded ? 'bg-violet-50 text-violet-700 border-violet-300' : 'bg-white text-gray-600 border-gray-200 hover:border-violet-300'}`}>
+                                          {ch.name}
                                           <ChevronDown size={12} className={`transition-transform ${isChapterExpanded ? 'rotate-180' : ''}`} />
+                                        </button>
+                                        <button type="button" title={isWholeChapterSelected ? 'Remove all questions from this chapter' : 'Include questions from anywhere in this chapter'}
+                                          onClick={() => updateChapterRule(idx, rIdx, {
+                                            chapters: isWholeChapterSelected ? rule.chapters.filter(c => c !== ch.name) : rule.chapters.includes(ch.name) ? rule.chapters : [...rule.chapters, ch.name],
+                                            topicSelections: selectedTopics.filter(selection => selection.chapter !== ch.name)
+                                          })}
+                                          className={`text-[9px] px-2 py-1 rounded-r-md border border-l-0 font-black transition-all ${isWholeChapterSelected ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-400 border-gray-200 hover:border-indigo-300'}`}>
+                                          All
                                         </button>
                                         {selectedTopicCount > 0 && <span className="ml-1 text-[9px] font-bold text-violet-600">{selectedTopicCount} topic{selectedTopicCount === 1 ? '' : 's'}</span>}
                                       </div>
                                       {isChapterExpanded && (
                                         <div className="mb-2 ml-2 pl-3 border-l-2 border-violet-200 flex flex-wrap gap-1.5">
-                                          {chapterTopics.map(topic => {
-                                            const selected = selectedTopics.some(selection => selection.chapter === ch.name && selection.topic === topic.name);
+                                          {topicChoices.map(topic => {
+                                            const selected = selectedTopics.some(selection => selection.chapter === ch.name && selection.topic.toLowerCase() === topic.name.toLowerCase());
                                             return (
                                               <button key={topic.id} type="button" onClick={() => {
                                                 const nextSelections = selected
-                                                  ? selectedTopics.filter(selection => selection.chapter !== ch.name || selection.topic !== topic.name)
+                                                  ? selectedTopics.filter(selection => selection.chapter !== ch.name || selection.topic.toLowerCase() !== topic.name.toLowerCase())
                                                   : [...selectedTopics, { chapter: ch.name, topic: topic.name }];
                                                 updateChapterRule(idx, rIdx, {
                                                   chapters: rule.chapters.includes(ch.name) ? rule.chapters : [...rule.chapters, ch.name],
                                                   topicSelections: nextSelections
                                                 });
                                               }} className={`text-[9px] px-2 py-1 rounded-md border font-bold transition-all ${selected ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-500 border-slate-200 hover:border-violet-300'}`}>
-                                                {topic.name}
+                                                {topic.name}{topic.count ? ` · ${topic.count} Qs` : ''}
                                               </button>
                                             );
                                           })}
-                                          {chapterTopics.length === 0 && <p className="text-[9px] text-gray-400 italic">No topics found for this chapter.</p>}
+                                          {topicChoices.length === 0 && questionBankTopicsLoading && <p className="text-[9px] text-gray-400 italic">Loading topics…</p>}
+                                          {topicChoices.length === 0 && !questionBankTopicsLoading && questionBankTopicsError && <p className="text-[9px] text-red-600">{questionBankTopicsError}</p>}
+                                          {topicChoices.length === 0 && !questionBankTopicsLoading && !questionBankTopicsError && <p className="text-[9px] text-gray-400 italic">No syllabus or Question Bank topics found for this chapter.</p>}
                                         </div>
                                       )}
                                     </div>

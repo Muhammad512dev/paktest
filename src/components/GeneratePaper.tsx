@@ -330,6 +330,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                hasParts: secDef.hasParts,
                parts: secDef.parts,
                hasInternalChoice: secDef.hasInternalChoice,
+               internalChoiceType: secDef.internalChoiceType,
                chapterDistribution: secDef.chapterDistribution,
                isCompulsory: secDef.isCompulsory
             };
@@ -764,7 +765,8 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                });
             };
 
-            (Object.values(state.paperStructure) as PaperSectionConfig[]).forEach((sec, secIdx) => {
+            const paperSections = Object.values(state.paperStructure) as PaperSectionConfig[];
+            for (const [secIdx, sec] of paperSections.entries()) {
                // Scheme Handling 1: Long Answer with sub-parts (a), (b), (c)...
                if (sec.hasParts && sec.parts && sec.parts.length > 0) {
                   const configuredPartCount = Math.max(1, sec.longPartCount || sec.parts.length);
@@ -961,24 +963,47 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                      });
                   }
 
-                  if (sec.hasInternalChoice && sec.sectionRole === 'LONG_QUESTION' && eligiblePool.length > 0) {
+                  if (sec.hasInternalChoice && eligiblePool.length > 0) {
                      const main = generatedQuestions.find(q => q.sectionId === sec.id);
                      if (main) {
-                        const choiceGroupId = `choice_${sec.id}`;
-                        main.internalChoiceGroupId = choiceGroupId;
-                        const unused = eligiblePool.find(q => q.id !== main.id && !main.id.startsWith(`${q.id}_`)) || eligiblePool[0];
-                        generatedQuestions.push({
-                           ...unused,
-                           id: `${unused.id}_alternative_${sec.id}_${Math.random().toString(36).substr(2, 6)}`,
-                           sectionId: sec.id,
-                           marks: sec.marksPerQuestion,
-                           internalChoiceGroupId: choiceGroupId,
-                           isInternalChoiceAlternative: true
-                        });
+                        const alternativeType = sec.internalChoiceType || sec.questionType;
+                        let alternativePool = repoQuestions.filter(q =>
+                           matchesSectionType(q.type, alternativeType) &&
+                           q.subject === subjectName &&
+                           (q.classLevel === className || !q.classLevel) &&
+                           matchesSectionMedium(q, sec.languageMedium)
+                        );
+                        if (alternativePool.length === 0) {
+                           alternativePool = await getQuestions({
+                              subject: subjectName,
+                              classLevel: className || undefined,
+                              type: alternativeType,
+                              pageSize: 1000,
+                              maxPages: 1
+                           });
+                        }
+                        if (alternativePool.length > 0) {
+                           const choiceGroupId = `choice_${sec.id}`;
+                           main.internalChoiceGroupId = choiceGroupId;
+                           const existingSectionQuestions = generatedQuestions.filter(q => q.sectionId === sec.id);
+                           const unused = alternativePool.find(q =>
+                              existingSectionQuestions.every(existing => existing.id !== q.id && !existing.id.startsWith(`${q.id}_`))
+                           ) || alternativePool[0];
+                           const alternativeQuestion = {
+                              ...unused,
+                              id: `${unused.id}_alternative_${sec.id}_${Math.random().toString(36).substr(2, 6)}`,
+                              sectionId: sec.id,
+                              marks: sec.marksPerQuestion,
+                              internalChoiceGroupId: choiceGroupId,
+                              isInternalChoiceAlternative: true
+                           };
+                           const mainIndex = generatedQuestions.indexOf(main);
+                           generatedQuestions.splice(mainIndex + 1, 0, alternativeQuestion);
+                        }
                      }
                   }
                }
-            });
+            }
 
             // Objective scheme sections always print exactly four choices (A-D).
             generatedQuestions = generatedQuestions.map(q => {
@@ -1581,6 +1606,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                hasParts: secDef.hasParts,
                parts: secDef.parts,
                hasInternalChoice: secDef.hasInternalChoice,
+               internalChoiceType: secDef.internalChoiceType,
                chapterDistribution: secDef.chapterDistribution,
                isCompulsory: secDef.isCompulsory
             };

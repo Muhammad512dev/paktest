@@ -195,8 +195,9 @@ export interface PaperSectionConfig {
   questionNumber?: number;
   hasParts?: boolean;
   parts?: SchemePart[];
-  /** For a non-part long question, generate and print an OR alternative. */
+  /** Generate one OR alternative question within this section. */
   hasInternalChoice?: boolean;
+  internalChoiceType?: string;
   chapterDistribution?: SchemeChapterRule[];
   isCompulsory?: boolean;
 }
@@ -531,6 +532,7 @@ export interface SchemeSectionDef {
   parts?: SchemePart[];         // For Long Answer with (a)(b)(c) breakdown
   /** Valid for non-part long questions and produces an OR / یا alternative. */
   hasInternalChoice?: boolean;
+  internalChoiceType?: string;
   chapterDistribution?: SchemeChapterRule[];  // For MCQ / Short Answer
   isCompulsory?: boolean;       // If true, printed as compulsory and counted as required
   instructionUrdu?: string;     // Optional Urdu instruction for board templates

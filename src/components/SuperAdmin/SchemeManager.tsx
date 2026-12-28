@@ -28,8 +28,9 @@ const emptySection = (idx: number): SchemeSectionDef => ({
 });
 
 const roleForType = (type: string): SchemeSectionDef['sectionRole'] => {
-  if (type === 'Long Answer') return 'LONG_QUESTION';
-  if (type === 'Short Answer') return 'SHORT_GROUP';
+  const normalized = type.toLowerCase();
+  if (['long', 'essay', 'story', 'paragraph', 'letter', 'application', 'composition', 'writing', 'translation'].some(term => normalized.includes(term))) return 'LONG_QUESTION';
+  if (normalized.includes('short') || normalized === 'sq') return 'SHORT_GROUP';
   return 'OBJECTIVE';
 };
 
@@ -392,7 +393,7 @@ export default function SchemeManager({ user }: SchemeManagerProps) {
                       <div>
                         <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Question Type</label>
                         <select value={sec.type} disabled={questionTypeCountsLoading || !editingScheme.classId || !editingScheme.subjectId}
-                          onChange={e => updateSection(idx, { type: e.target.value, sectionRole: roleForType(e.target.value), hasParts: false, hasInternalChoice: false, parts: [], chapterDistribution: [], isCompulsory: false })}
+                          onChange={e => updateSection(idx, { type: e.target.value, sectionRole: roleForType(e.target.value), hasParts: false, hasInternalChoice: false, internalChoiceType: undefined, parts: [], chapterDistribution: [], isCompulsory: false })}
                           className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl font-bold text-xs outline-none focus:ring-2 focus:ring-indigo-500">
                           {!editingScheme.classId || !editingScheme.subjectId
                             ? <option value={sec.type}>Select grade and subject first</option>
@@ -498,17 +499,35 @@ export default function SchemeManager({ user }: SchemeManagerProps) {
                           </button>
                         </div>
 
-                        {!sec.hasParts && (
-                          <div className="flex items-center gap-4 p-4 bg-sky-50 border border-sky-100 rounded-2xl">
-                            <Copy size={18} className="text-sky-600 shrink-0" />
-                            <div className="flex-1">
-                              <p className="font-bold text-sm text-sky-900">Enable Internal Choice (OR / یا)</p>
-                              <p className="text-xs text-sky-600">Generates a second alternative with the same marks for this long question</p>
-                            </div>
-                            <button type="button" onClick={() => updateSection(idx, { hasInternalChoice: !sec.hasInternalChoice })}
-                              className={`w-12 h-6 rounded-full relative transition-colors shrink-0 ${sec.hasInternalChoice ? 'bg-sky-600' : 'bg-gray-200'}`}>
-                              <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${sec.hasInternalChoice ? 'right-1' : 'left-1'}`} />
-                            </button>
+                      </div>
+                    )}
+
+                    {!sec.hasParts && (
+                      <div className="flex flex-wrap items-center gap-4 p-4 bg-sky-50 border border-sky-100 rounded-2xl">
+                        <Copy size={18} className="text-sky-600 shrink-0" />
+                        <div className="flex-1">
+                          <p className="font-bold text-sm text-sky-900">Add OR Alternative (OR / یا)</p>
+                          <p className="text-xs text-sky-600">Adds one alternative question to the first question in this section. Students answer either one.</p>
+                        </div>
+                        <button type="button" onClick={() => {
+                          const enabled = !sec.hasInternalChoice;
+                          const defaultAlternative = questionTypeCounts.find(item => item.type !== sec.type)?.type || sec.type;
+                          updateSection(idx, {
+                            hasInternalChoice: enabled,
+                            internalChoiceType: enabled ? (sec.internalChoiceType || defaultAlternative) : undefined
+                          });
+                        }}
+                          className={`w-12 h-6 rounded-full relative transition-colors shrink-0 ${sec.hasInternalChoice ? 'bg-sky-600' : 'bg-gray-200'}`}>
+                          <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${sec.hasInternalChoice ? 'right-1' : 'left-1'}`} />
+                        </button>
+                        {sec.hasInternalChoice && (
+                          <div className="w-full md:w-64">
+                            <label className="block text-[9px] font-black text-sky-700 uppercase tracking-widest mb-1">Alternative Question Type</label>
+                            <select value={sec.internalChoiceType || sec.type} onChange={e => updateSection(idx, { internalChoiceType: e.target.value })}
+                              className="w-full h-9 px-2 bg-white border border-sky-200 rounded-lg font-bold text-xs outline-none focus:ring-2 focus:ring-sky-500">
+                              {!questionTypeCounts.some(item => item.type === (sec.internalChoiceType || sec.type)) && <option value={sec.internalChoiceType || sec.type}>{sec.internalChoiceType || sec.type} (not in Question Bank)</option>}
+                              {questionTypeCounts.map(item => <option key={item.type} value={item.type}>{item.type} ({item.count})</option>)}
+                            </select>
                           </div>
                         )}
                       </div>

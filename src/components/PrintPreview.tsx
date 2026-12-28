@@ -2472,7 +2472,7 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
               let subNumEn = '';
               let subNumUr = '';
 
-              if (hasInternalChoice) {
+              if (q.internalChoiceGroupId) {
                 // Alternatives share one parent question number and have no sub-labels.
                 if (!q.isInternalChoiceAlternative) {
                   subNumEn = `${qNum}. `;
@@ -2737,10 +2737,22 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
               </tr>
             </thead>
             <tbody className="divide-y-2 divide-black">
-              {secQuestions.map((q, idx) => (
-                <tr key={q.id} className="break-inside-avoid relative group/row">
+              {secQuestions.map((q, idx) => {
+                const questionsBefore = secQuestions.slice(0, idx).filter(item => !item.isInternalChoiceAlternative).length;
+                const questionIndex = q.isInternalChoiceAlternative ? Math.max(0, questionsBefore - 1) : questionsBefore;
+                return (
+                  <React.Fragment key={q.id}>
+                    {q.isInternalChoiceAlternative && (
+                      <tr className="break-inside-avoid">
+                        <td colSpan={showQuestionMarks ? 3 : 2} className="py-2 text-center font-black uppercase tracking-widest">
+                          <span className="border border-black px-2 py-0.5 rounded">OR</span>
+                          <span className="mx-6 font-urdu" dir="rtl">یا</span>
+                        </td>
+                      </tr>
+                    )}
+                    <tr className="break-inside-avoid relative group/row">
                   <td style={{ padding: `${tableDensity}px` }} className="border-r-2 border-black align-top text-center font-black">
-                    {sec.subQuestionNumbering === 'Roman' ? `(${getSubQuestionLabel(idx, true)})` : `${idx + 1}.`}
+                    {sec.subQuestionNumbering === 'Roman' ? `(${getSubQuestionLabel(questionIndex, true)})` : `${questionIndex + 1}.`}
                     {isManualEdit && (
                       <div className="absolute -left-10 top-2 print:hidden opacity-0 group-hover/row:opacity-100 flex flex-col items-center gap-1">
                         <button onClick={() => removeQuestion(q.id)} className="p-1 text-red-500 hover:bg-red-50 rounded"><Trash2 size={14} /></button>
@@ -2846,8 +2858,10 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                       {q.marks > 0 ? q.marks : ''}
                     </td>
                   )}
-                </tr>
-              ))}
+                    </tr>
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         ) : (
@@ -2893,23 +2907,31 @@ const PrintPreview: React.FC<PrintPreviewProps> = ({ paper, onClose, isEmbedded 
                   const partNumber = sec.hasParts
                     ? Math.floor(idx / Math.max(1, sec.longPartCount || (sec.parts || []).length || 1))
                     : 0;
+                  const questionsBefore = secQuestions.slice(0, idx).filter(item => !item.isInternalChoiceAlternative).length;
+                  const questionIndex = q.isInternalChoiceAlternative ? Math.max(0, questionsBefore - 1) : questionsBefore;
                   const numEn = sec.hasParts
                     ? `${standardMainNumber + partNumber}. ${partLabelEn})`
                     : (sec.subQuestionNumbering === 'Roman'
-                      ? `(${getSubQuestionLabel(idx, true)})`
-                      : `${idx + 1}.`);
+                      ? `(${getSubQuestionLabel(questionIndex, true)})`
+                      : `${questionIndex + 1}.`);
 
                   const numUr = sec.hasParts
                     ? `${partLabelUr}) ${standardMainNumber + partNumber}.`
                     : (sec.subQuestionNumbering === 'Roman'
-                      ? `(${getSubQuestionLabel(idx, true)})`
-                      : `${idx + 1}.`);
+                      ? `(${getSubQuestionLabel(questionIndex, true)})`
+                      : `${questionIndex + 1}.`);
 
                   const qColsOverride = (q as any).colsOverride || (q as any).mcqColsOverride;
                   const forceFullWidth = sectionCols > 1 && isParagraphOrLongQuestion(q, sec);
 
                   return (
                     <div key={q.id} onClick={() => setSelectedQuestionId(prev => prev === q.id ? null : q.id)} className={`relative break-inside-avoid group/q p-1 rounded-lg transition-all ${selectedQuestionId === q.id ? 'ring-2 ring-indigo-500 bg-indigo-50/20 shadow-sm' : 'hover:bg-slate-50/40'} cursor-pointer print:ring-0 print:bg-transparent print:p-0 ${forceFullWidth ? 'col-span-full' : ''}`} style={{ marginBottom: `${questionGap}px` }}>
+                      {q.isInternalChoiceAlternative && (
+                        <div className="text-center py-2 font-black uppercase tracking-widest break-inside-avoid">
+                          <span className="border border-black px-2 py-0.5 rounded">OR</span>
+                          <span className="mx-6 font-urdu" dir="rtl">یا</span>
+                        </div>
+                      )}
                       {isManualEdit && (
                         <div className="absolute -left-12 top-0 flex flex-col gap-1 print:hidden opacity-0 group-hover/q:opacity-100 z-30">
                           <button onClick={() => togglePageBreak(q.id)} className={`p-1.5 rounded transition-colors shadow-sm ${q.pageBreakAfter ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Toggle Page Break"><Scissors size={14} /></button>

@@ -1,4 +1,4 @@
-import { User, School, SubscriptionPlan, Question, ExamPaper, SavedPaper, ActivityLog, PlatformNotification, Staff, Transaction, Syllabus, ClassLevel, Subject, Chapter, Source, Student, ExamSubmission, PairingScheme } from '../types';
+import { User, School, SubscriptionPlan, Question, ExamPaper, SavedPaper, ActivityLog, PlatformNotification, Staff, Transaction, Syllabus, ClassLevel, Subject, Chapter, Topic, Source, Student, ExamSubmission, PairingScheme } from '../types';
 import { PRICING_PLANS } from '../constants'; // Import default plans
 
 // Leave empty when the frontend and API share one domain. For separate hosting,
@@ -355,7 +355,7 @@ export const getSyllabuses = () => getCurriculum<Syllabus>('syllabuses');
 export const getClasses = () => getCurriculum<ClassLevel>('classes');
 export const getSubjects = () => getCurriculum<Subject>('subjects');
 export const getChapters = () => getCurriculum<Chapter>('chapters');
-export const getTopics = () => getCurriculum<any>('topics');
+export const getTopics = () => getCurriculum<Topic>('topics');
 export const getSources = () => getCurriculum<Source>('sources');
 
 const addCurriculum = async (type: string, item: any) => {

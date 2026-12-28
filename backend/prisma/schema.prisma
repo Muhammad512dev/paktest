@@ -126,6 +126,7 @@ model Topic {
   id        String   @id @default(uuid())
   name      String
   chapterId String
+  isSmart   Boolean  @default(false)
   createdAt DateTime @default(now())
   chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
 

@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-   ChevronRight, Check, ArrowLeft, BookOpen, GraduationCap, Settings,
+   ChevronRight, Check, ArrowLeft, BookOpen, GraduationCap, Settings, ListChecks,
    Sparkles, Filter, Eye, X, Plus, Trash2, CloudLightning,
    Layers, FileText, CheckCircle2, ChevronDown, MonitorPlay, Layout, Library, Settings2,
    Hash, Info, Edit3, Tag, RefreshCw, Zap, Upload, FileUp, Briefcase, Wand2, FileCode, Paperclip, Database, Shuffle, Globe
@@ -14,6 +14,8 @@ import { generatePaperFromDocument, AISectionRequest } from '../services/geminiS
 import { MOCK_SCHOOLS } from '../constants';
 import { sortByNaturalName, sortChapters, sortGrades } from '../utils/format';
 import PaperEditor from './PaperEditor';
+import GeneratePaperMethod2 from './GeneratePaperMethod2';
+import CurriculumSelectionCard, { getCurriculumIcon } from './CurriculumSelectionCard';
 
 interface GeneratePaperProps {
    onBack: () => void;
@@ -85,7 +87,7 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    ]);
 
    const [state, setState] = useState<WizardState>({
-      step: 'SYLLABUS',
+      step: 'METHOD_SELECT',
       selectedSyllabus: '',
       selectedClass: '',
       selectedSubject: '',
@@ -1088,6 +1090,43 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
 
    const [editingSection, setEditingSection] = useState<PaperSectionConfig | null>(null);
 
+   if (state.step === 'METHOD_SELECT') return (
+      <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto">
+         <button onClick={onBack} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Exit Generator</button>
+         <div className="mb-8">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-indigo-600">Paper Generator</p>
+            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-2">Choose a generation method</h1>
+            <p className="text-slate-500 mt-2">Each method has its own separate workflow. Choose one to begin.</p>
+         </div>
+         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <button type="button" onClick={() => setState(prev => ({ ...prev, step: 'SYLLABUS' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-indigo-500 hover:shadow-xl transition-all">
+               <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><BookOpen size={26} /></div>
+               <span className="text-xs font-black uppercase tracking-widest text-indigo-600">Method 1</span>
+               <h2 className="text-2xl font-black text-slate-900 mt-2">Standard Paper Generator</h2>
+               <p className="text-sm leading-relaxed text-slate-500 mt-3">Use the current syllabus, scheme, layout, and automatic question-bank setup.</p>
+               <span className="inline-flex items-center gap-2 mt-7 text-sm font-black text-indigo-700">Start Method 1 <ChevronRight size={17} /></span>
+            </button>
+            <button type="button" onClick={() => setState(prev => ({ ...prev, step: 'METHOD2' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-violet-500 hover:shadow-xl transition-all">
+               <div className="w-14 h-14 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center mb-6 group-hover:bg-violet-600 group-hover:text-white transition-colors"><ListChecks size={26} /></div>
+               <span className="text-xs font-black uppercase tracking-widest text-violet-600">Method 2</span>
+               <h2 className="text-2xl font-black text-slate-900 mt-2">Question-by-Question Paper</h2>
+               <p className="text-sm leading-relaxed text-slate-500 mt-3">Select syllabus and topics, then search, randomly select, or add questions by type.</p>
+               <span className="inline-flex items-center gap-2 mt-7 text-sm font-black text-violet-700">Start Method 2 <ChevronRight size={17} /></span>
+            </button>
+         </div>
+      </div>
+   );
+
+   if (state.step === 'METHOD2') return (
+      <GeneratePaperMethod2
+         user={user}
+         schoolData={schoolData}
+         onBack={() => setState(prev => ({ ...prev, step: 'METHOD_SELECT' }))}
+         onEditorEnter={onEditorEnter}
+         onEditorExit={onEditorExit}
+      />
+   );
+
    if (state.step === 'SYLLABUS') return (
       <div className="p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto">
          <button onClick={onBack} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Exit Generator</button>
@@ -1128,19 +1167,16 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                <p className="text-xs text-gray-400 mt-2">Contact administrator to assign curriculum entitlements.</p>
             </div>
          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
                {syllabuses.map(s => (
-                  <div key={s.id} onClick={() => setState({ ...state, selectedSyllabus: s.id, step: 'CLASS', configMode: 'MANUAL' })} className="group relative h-48 rounded-[2rem] overflow-hidden border border-gray-100 shadow-sm hover:shadow-2xl transition-all cursor-pointer">
-                     {s.logo ? <img src={s.logo} className="absolute inset-0 w-full h-full object-cover" /> : <div className="absolute inset-0 bg-gradient-to-br from-indigo-500 to-purple-600" />}
-                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-                     <div className="absolute bottom-0 left-0 right-0 p-8">
-                        <h3 className="font-bold text-white text-2xl group-hover:translate-x-1 transition-transform">{s.name}</h3>
-                        <p className="text-white/70 text-sm mt-1 line-clamp-1 font-medium">{s.description}</p>
-                     </div>
-                     <div className="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-all">
-                        <ChevronRight size={20} />
-                     </div>
-                  </div>
+                  <CurriculumSelectionCard
+                     key={s.id}
+                     title={s.name}
+                     detail={s.description || `${classes.filter(c => c.syllabusId === s.id).length} academic grades`}
+                     imageUrl={getCurriculumIcon(s)}
+                     fallbackIcon={<Layers size={42} />}
+                     onClick={() => setState({ ...state, selectedSyllabus: s.id, step: 'CLASS', configMode: 'MANUAL' })}
+                  />
                ))}
             </div>
          )}
@@ -1350,17 +1386,16 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
          <button onClick={() => setState({ ...state, step: 'SYLLABUS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Back</button>
          <StepIndicator />
          <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6 sm:mb-8 tracking-tight">Select Academic Grade</h2>
-         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
             {filteredClasses.map(c => (
-               <div key={c.id} onClick={() => setState({ ...state, selectedClass: c.id, step: 'SUBJECT' })} className="group p-8 rounded-3xl border border-gray-100 bg-white shadow-sm hover:shadow-2xl border-b-4 border-b-indigo-500 flex flex-col items-center text-center transition-all cursor-pointer">
-                  <div className="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-all overflow-hidden border border-indigo-100 shadow-inner">
-                     {c.logo ? <img src={c.logo} className="w-full h-full object-cover" /> : <GraduationCap size={36} />}
-                  </div>
-                  <h3 className="font-black text-gray-900 text-xl group-hover:text-indigo-600 transition-colors">{c.name}</h3>
-                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-2 px-3 py-1 bg-gray-50 rounded-full border border-gray-100">
-                     {syllabuses.find(s => s.id === c.syllabusId)?.name}
-                  </span>
-               </div>
+               <CurriculumSelectionCard
+                  key={c.id}
+                  title={c.name}
+                  detail={`${subjects.filter(s => s.classId === c.id).length} subjects · ${syllabuses.find(s => s.id === c.syllabusId)?.name || 'Academic grade'}`}
+                  imageUrl={getCurriculumIcon(c)}
+                  fallbackIcon={<GraduationCap size={42} />}
+                  onClick={() => setState({ ...state, selectedClass: c.id, step: 'SUBJECT' })}
+               />
             ))}
          </div>
       </div>
@@ -1371,22 +1406,16 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
          <button onClick={() => setState({ ...state, step: 'CLASS' })} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-6 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Back</button>
          <StepIndicator />
          <h2 className="text-2xl sm:text-3xl font-black text-gray-900 mb-6 sm:mb-8 tracking-tight">Select Subject</h2>
-         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6">
+         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
             {filteredSubjects.map(s => (
-               <div key={s.id} onClick={() => setState({ ...state, selectedSubject: s.id, selectedSchemeId: '', step: 'CHAPTERS' })} className="group p-6 bg-white border border-gray-100 rounded-[2rem] shadow-sm hover:shadow-2xl transition-all cursor-pointer">
-                  <div className="flex justify-between items-start mb-6">
-                     <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center overflow-hidden border border-emerald-100 shadow-inner group-hover:scale-110 transition-transform">
-                        {s.logo ? <img src={s.logo} className="w-full h-full object-cover" /> : <Library size={28} />}
-                     </div>
-                     <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center text-slate-300 group-hover:bg-indigo-600 group-hover:text-white transition-all">
-                        <ChevronRight size={16} />
-                     </div>
-                  </div>
-                  <h4 className="font-black text-gray-900 text-lg group-hover:text-indigo-600 transition-colors leading-tight">{s.name}</h4>
-                  <p className="text-[10px] font-black text-gray-400 uppercase mt-2 tracking-wider flex items-center gap-1.5">
-                     <GraduationCap size={12} /> {classes.find(c => c.id === s.classId)?.name}
-                  </p>
-               </div>
+               <CurriculumSelectionCard
+                  key={s.id}
+                  title={s.name}
+                  detail={`${allChapters.filter(chapter => chapter.subjectId === s.id).length} chapters · ${classes.find(c => c.id === s.classId)?.name || 'Subject'}`}
+                  imageUrl={getCurriculumIcon(s)}
+                  fallbackIcon={<Library size={42} />}
+                  onClick={() => setState({ ...state, selectedSubject: s.id, selectedSchemeId: '', step: 'CHAPTERS' })}
+               />
             ))}
          </div>
       </div>
@@ -1566,7 +1595,9 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                   </div>
                ))}
             </div>
-            <div className="flex justify-start"><button onClick={initStructure} disabled={state.selectedChapters.length === 0} className="px-12 py-4 bg-indigo-600 text-white font-black uppercase tracking-[0.2em] rounded-2xl hover:bg-indigo-700 disabled:opacity-50 shadow-2xl shadow-indigo-200 text-sm transition-all transform hover:scale-105 active:scale-95">Continue to Setup</button></div>
+            <div className="flex flex-wrap gap-3">
+               <button onClick={initStructure} disabled={state.selectedChapters.length === 0} className="px-8 py-4 bg-indigo-600 text-white font-black uppercase tracking-[0.15em] rounded-2xl hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-200 text-sm transition-all">Continue to Setup</button>
+            </div>
          </div>
       );
    }

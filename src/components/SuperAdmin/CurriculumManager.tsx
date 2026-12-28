@@ -278,6 +278,7 @@ const CurriculumManager: React.FC = () => {
   const [newItemName, setNewItemName] = useState('');
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemImage, setNewItemImage] = useState<File | null>(null);
+  const [newTopicIsSmart, setNewTopicIsSmart] = useState(false);
   const [newTypeFormat, setNewTypeFormat] = useState<'CHOICE' | 'TEXT' | 'LONG' | 'MATCH' | 'BLANK'>('CHOICE');
   const [newTypeCategory, setNewTypeCategory] = useState<'Objective' | 'Subjective' | 'Language' | 'Custom'>('Objective');
   const [newTypeInstruction, setNewTypeInstruction] = useState('');
@@ -404,7 +405,10 @@ const CurriculumManager: React.FC = () => {
       if (editingItem.type === 'classes') data.syllabusId = multiSelSyllabusIds[0];
       if (editingItem.type === 'subjects') { data.syllabusId = selSyllabusId; data.classId = multiSelClassIds[0]; }
       if (editingItem.type === 'chapters') { data.syllabusId = selSyllabusId; data.classId = selClassId; data.subjectId = multiSelSubjectIds[0]; }
-      if (editingItem.type === 'topics') data.chapterId = multiSelChapterIds[0];
+      if (editingItem.type === 'topics') {
+        data.chapterId = multiSelChapterIds[0];
+        data.isSmart = newTopicIsSmart;
+      }
       const updateActions: Record<string, (id: string, value: any) => Promise<any>> = { syllabuses: updateSyllabus, classes: updateClass, subjects: updateSubject, chapters: updateChapter, topics: updateTopic, sources: updateSource, 'question-types': updateQuestionType };
       try {
         await updateActions[editingItem.type](editingItem.id, data);
@@ -441,7 +445,7 @@ const CurriculumManager: React.FC = () => {
       }
     } else if (activeTab === 'TOPIC') {
       for (const [idx, chId] of multiSelChapterIds.entries()) {
-        await addTopic({ id: `top_${timestamp}_${idx}`, name: newItemName, chapterId: chId });
+        await addTopic({ id: `top_${timestamp}_${idx}`, name: newItemName, chapterId: chId, isSmart: newTopicIsSmart });
       }
     } else if (activeTab === 'SOURCE') {
       await addSource({ id: `src_${timestamp}`, name: newItemName });
@@ -460,6 +464,7 @@ const CurriculumManager: React.FC = () => {
     setIsAddModalOpen(false);
     setNewItemName('');
     setNewItemImage(null);
+    setNewTopicIsSmart(false);
   };
 
   const tabs = [
@@ -475,6 +480,7 @@ const CurriculumManager: React.FC = () => {
   const handleOpenAddModal = () => {
     setEditingItem(null);
     setNewItemDesc('');
+    setNewTopicIsSmart(false);
     setRemoveExistingImage(false);
     setNewItemName('');
     setNewItemImage(null);
@@ -502,6 +508,7 @@ const CurriculumManager: React.FC = () => {
     }
     setNewItemName(item.name || '');
     setNewItemDesc(item.description || '');
+    setNewTopicIsSmart(Boolean(item.isSmart));
     setNewItemImage(null);
     setRemoveExistingImage(false);
     setSelSyllabusId(item.syllabusId || '');
@@ -708,7 +715,10 @@ const CurriculumManager: React.FC = () => {
                             {activeTab === 'CHAPTER' ? <Layers size={20}/> : <FileText size={20}/>}
                          </div>
                          <div>
-                            <p className="font-bold text-gray-900">{item.name}</p>
+                            <p className="flex items-center gap-2 font-bold text-gray-900">
+                               {item.name}
+                               {activeTab === 'TOPIC' && item.isSmart && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-700">Smart Syllabus</span>}
+                            </p>
                             <p className="text-[10px] text-gray-400 uppercase font-bold">
                                {activeTab === 'CHAPTER' ? getSubjectName(item.subjectId) : getChapterName(item.chapterId)}
                             </p>
@@ -822,6 +832,16 @@ const CurriculumManager: React.FC = () => {
                           </div>
                        )}
                     </div>
+                 )}
+
+                 {activeTab === 'TOPIC' && (
+                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                       <input type="checkbox" checked={newTopicIsSmart} onChange={event => setNewTopicIsSmart(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+                       <span>
+                          <span className="block text-xs font-black text-emerald-900">Smart Syllabus topic</span>
+                          <span className="mt-1 block text-[10px] leading-relaxed text-emerald-800">Mark this topic as part of the Smart Syllabus coverage used by Method 2.</span>
+                       </span>
+                    </label>
                  )}
 
                  {/* LOGO UPLOAD (Boards, Classes, Subjects) */}

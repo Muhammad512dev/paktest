@@ -2478,7 +2478,10 @@ const registerCurriculumRoutes = (modelName: string, model: any) => {
             if (typeof req.body?.classId === 'string') data.classId = req.body.classId;
             if (typeof req.body?.subjectId === 'string') data.subjectId = req.body.subjectId;
         }
-        if (modelName === 'topics' && typeof req.body?.chapterId === 'string') data.chapterId = req.body.chapterId;
+        if (modelName === 'topics') {
+            if (typeof req.body?.chapterId === 'string') data.chapterId = req.body.chapterId;
+            if (typeof req.body?.isSmart === 'boolean') data.isSmart = req.body.isSmart;
+        }
         try { res.json(await model.update({ where: { id: req.params.id }, data })); } catch (e) { res.status(500).json({ error: 'Unable to update curriculum item' }); }
     });
 

@@ -559,7 +559,7 @@ export interface PairingScheme {
 }
 
 export interface WizardState {
-  step: 'SYLLABUS' | 'CLASS' | 'SUBJECT' | 'SCHEME' | 'CHAPTERS' | 'SETUP' | 'EDITOR' | 'AI_AGENT';
+  step: 'METHOD_SELECT' | 'METHOD2' | 'SYLLABUS' | 'CLASS' | 'SUBJECT' | 'SCHEME' | 'CHAPTERS' | 'SETUP' | 'EDITOR' | 'AI_AGENT';
 
   selectedSyllabus?: string;
   selectedClass?: string;
@@ -606,6 +606,13 @@ export interface Chapter {
   subjectId?: string;
   classId?: string;
   syllabusId?: string;
+}
+
+export interface Topic {
+  id: string;
+  name: string;
+  chapterId: string;
+  isSmart?: boolean;
 }
 
 export interface Source {

@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   Search, FileText, Download, ChevronLeft, ChevronRight, 
   BookOpen, Sparkles, CheckSquare, ShieldCheck, Printer, ExternalLink,
-  Layers, Filter, ArrowDownCircle, CheckCircle2, Loader2
+  Layers, Filter, ArrowDownCircle, CheckCircle2, Loader2, GraduationCap
 } from 'lucide-react';
 import { getNotes, getPublicCurriculum } from '../../services/dataService';
-import { Syllabus, ClassLevel } from '../../types';
+import { Syllabus, ClassLevel, Subject } from '../../types';
 import { formatGradeLabel } from '../../utils/format';
+import { boardsMatch, findSyllabusForBoard } from '../../utils/curriculum';
+import CurriculumSelectionCard, { getCurriculumIcon } from '../CurriculumSelectionCard';
 
 const Notes: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -14,9 +16,10 @@ const Notes: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [curriculum, setCurriculum] = useState<{ syllabuses: Syllabus[]; classes: ClassLevel[] }>({
+  const [curriculum, setCurriculum] = useState<{ syllabuses: Syllabus[]; classes: ClassLevel[]; subjects: Subject[] }>({
     syllabuses: [],
-    classes: []
+    classes: [],
+    subjects: []
   });
   
   // Scope Filter: 'ALL' | 'CHAPTER_WISE' | 'FULL_BOOK' | 'PAST_PAPERS'
@@ -62,11 +65,11 @@ const Notes: React.FC = () => {
       setError(null);
       try {
         const [currData, notesData] = await Promise.all([
-          getPublicCurriculum().catch(() => ({ syllabuses: [], classes: [] })),
+          getPublicCurriculum().catch(() => ({ syllabuses: [], classes: [], subjects: [] })),
           getNotes().catch(() => [])
         ]);
         if (isMounted) {
-          setCurriculum({ syllabuses: currData?.syllabuses || [], classes: currData?.classes || [] });
+          setCurriculum({ syllabuses: currData?.syllabuses || [], classes: currData?.classes || [], subjects: currData?.subjects || [] });
           setNotes(Array.isArray(notesData) ? notesData : []);
         }
       } catch (err: any) {
@@ -88,25 +91,16 @@ const Notes: React.FC = () => {
   // Available Boards from uploaded notes and curriculum
   const availableBoards = useMemo(() => {
     const list: { id: string; name: string }[] = [];
-    
-    // From uploaded notes
+    curriculum.syllabuses.forEach(syllabus => {
+      const name = syllabus.name?.trim();
+      if (name && !list.some(board => boardsMatch(board.name, name))) list.push({ id: name, name });
+    });
     notes.forEach(n => {
-      if (n.board && n.board.trim()) {
-        const trimmed = n.board.trim();
-        if (!list.some(b => b.name.toLowerCase() === trimmed.toLowerCase())) {
-          list.push({ id: trimmed, name: trimmed });
-        }
+      const trimmed = String(n.board || '').trim();
+      if (trimmed && !list.some(board => boardsMatch(board.name, trimmed))) {
+        list.push({ id: trimmed, name: trimmed });
       }
     });
-
-    // From curriculum setup
-    if (curriculum.syllabuses.length > 0) {
-      curriculum.syllabuses.forEach(s => {
-        if (s.name && !list.some(b => b.name.trim().toLowerCase() === s.name.trim().toLowerCase())) {
-          list.push({ id: s.name.trim(), name: s.name.trim() });
-        }
-      });
-    }
 
     if (list.length === 0) {
       list.push({ id: 'PCTB (Punjab Curriculum & Textbook Board)', name: 'PCTB (Punjab Board)' });
@@ -124,9 +118,7 @@ const Notes: React.FC = () => {
     notes.forEach(n => {
       if (n.grade && String(n.grade).trim()) {
         if (selectedBoard && n.board) {
-          const nb = normalizeText(n.board);
-          const sb = normalizeText(selectedBoard);
-          if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return;
+          if (!boardsMatch(n.board, selectedBoard)) return;
         }
         classSet.add(formatGradeLabel(n.grade));
       }
@@ -134,7 +126,8 @@ const Notes: React.FC = () => {
 
     if (curriculum.classes.length > 0) {
       curriculum.classes.forEach(c => {
-        if (c.name && c.name.trim()) classSet.add(c.name.trim());
+        const syllabus = curriculum.syllabuses.find(item => item.id === c.syllabusId);
+        if (c.name?.trim() && (!selectedBoard || !syllabus || boardsMatch(syllabus.name, selectedBoard))) classSet.add(c.name.trim());
       });
     }
 
@@ -163,25 +156,23 @@ const Notes: React.FC = () => {
           if (ng && sg && ng !== sg) return;
         }
         if (selectedBoard && n.board) {
-          const nb = normalizeText(n.board);
-          const sb = normalizeText(selectedBoard);
-          if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return;
+          if (!boardsMatch(n.board, selectedBoard)) return;
         }
         subSet.add(String(n.subject).trim());
       }
     });
 
     if (subSet.size === 0) {
-      const foundClass: any = (curriculum.classes as any[]).find((c: any) => 
-        c.name && (
-          c.name.trim().toLowerCase() === selectedClass.trim().toLowerCase() ||
-          normalizeNum(c.name) === normalizeNum(selectedClass)
-        )
+      const foundClass = curriculum.classes.find(c =>
+        c.name && normalizeNum(c.name) === normalizeNum(selectedClass) &&
+        (!selectedBoard || boardsMatch(curriculum.syllabuses.find(s => s.id === c.syllabusId)?.name || '', selectedBoard))
       );
-
-      if (foundClass && Array.isArray(foundClass.subjects) && foundClass.subjects.length > 0) {
-        foundClass.subjects.forEach((s: string) => subSet.add(s));
-      } else {
+      if (foundClass) {
+        curriculum.subjects
+          .filter(subject => subject.classId === foundClass.id)
+          .forEach(subject => subSet.add(subject.name));
+      }
+      if (subSet.size === 0) {
         [
           'Mathematics',
           'Physics',
@@ -258,9 +249,7 @@ const Notes: React.FC = () => {
     return notes.filter(n => {
       // Board Filter
       if (selectedBoard && n.board) {
-        const nb = normalizeText(n.board);
-        const sb = normalizeText(selectedBoard);
-        if (nb && sb && !nb.includes(sb) && !sb.includes(nb)) return false;
+        if (!boardsMatch(n.board, selectedBoard)) return false;
       }
 
       // Class Filter
@@ -694,22 +683,19 @@ These study notes for **${selectedNoteModal.subject || 'this subject'} (${format
                 <h2 className="text-xl font-bold text-slate-800 mt-2">Select Educational Board / Syllabus</h2>
                 <p className="text-xs text-slate-400 mt-1">Pick a curriculum board to view available classes</p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
-                <button
-                  onClick={() => updateRouteUrl('', '', '', 2)}
-                  className="p-6 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-500 text-white font-black text-lg shadow-lg shadow-sky-200 hover:scale-105 transition-all text-center"
-                >
-                  ALL BOARDS
-                </button>
-                {availableBoards.map((board, idx) => (
-                  <button
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                <CurriculumSelectionCard title="All Boards" detail="Browse notes across all available boards" fallbackIcon={<Layers size={42} />} onClick={() => updateRouteUrl('', '', '', 2)} />
+                {availableBoards.map(board => {
+                  const syllabus = findSyllabusForBoard(curriculum.syllabuses, board.name);
+                  return <CurriculumSelectionCard
                     key={board.id}
+                    title={board.name}
+                    detail={syllabus?.description}
+                    imageUrl={getCurriculumIcon(syllabus)}
+                    fallbackIcon={<Layers size={42} />}
                     onClick={() => updateRouteUrl(board.id, '', '', 2)}
-                    className={`p-6 rounded-2xl bg-gradient-to-r ${pillColors[idx % pillColors.length]} font-black text-lg shadow-lg hover:scale-105 transition-all text-center`}
-                  >
-                    {board.name}
-                  </button>
-                ))}
+                  />;
+                })}
               </div>
             </div>
           )}
@@ -722,16 +708,21 @@ These study notes for **${selectedNoteModal.subject || 'this subject'} (${format
                 <h2 className="text-xl font-bold text-slate-800 mt-2">Select Class / Level</h2>
                 <button onClick={() => updateRouteUrl(selectedBoard, '', '', 1)} className="text-xs text-slate-500 underline hover:text-slate-800 mt-1">← Change Board ({selectedBoard || 'All'})</button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
-                {stepClasses.map((cls, idx) => (
-                  <button
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                {stepClasses.map(cls => {
+                  const curriculumClass = curriculum.classes.find(item =>
+                    normalizeNum(item.name) === normalizeNum(cls.name) &&
+                    (!selectedBoard || boardsMatch(curriculum.syllabuses.find(s => s.id === item.syllabusId)?.name || '', selectedBoard))
+                  );
+                  return <CurriculumSelectionCard
                     key={cls.id}
+                    title={cls.name}
+                    detail={curriculumClass ? formatGradeLabel(curriculumClass.name) : 'Academic grade'}
+                    imageUrl={getCurriculumIcon(curriculumClass)}
+                    fallbackIcon={<GraduationCap size={42} />}
                     onClick={() => updateRouteUrl(selectedBoard, cls.name, '', 3)}
-                    className={`p-6 rounded-2xl bg-gradient-to-r ${pillColors[idx % pillColors.length]} font-black text-xl tracking-wider shadow-lg hover:scale-105 transition-all text-center uppercase`}
-                  >
-                    {cls.name}
-                  </button>
-                ))}
+                  />;
+                })}
               </div>
             </div>
           )}
@@ -744,16 +735,24 @@ These study notes for **${selectedNoteModal.subject || 'this subject'} (${format
                 <h2 className="text-xl font-bold text-slate-800 mt-2">Select Subject</h2>
                 <button onClick={() => updateRouteUrl(selectedBoard, selectedClass, '', 2)} className="text-xs text-slate-500 underline hover:text-slate-800 mt-1">← Change Class ({selectedClass})</button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {availableSubjects.map((sub, idx) => (
-                  <button
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                {availableSubjects.map(sub => {
+                  const selectedCurriculumClass = curriculum.classes.find(item =>
+                    normalizeNum(item.name) === normalizeNum(selectedClass) &&
+                    (!selectedBoard || boardsMatch(curriculum.syllabuses.find(s => s.id === item.syllabusId)?.name || '', selectedBoard))
+                  );
+                  const curriculumSubject = curriculum.subjects.find(item =>
+                    item.name.trim().toLowerCase() === sub.trim().toLowerCase() &&
+                    (!selectedCurriculumClass || item.classId === selectedCurriculumClass.id)
+                  );
+                  return <CurriculumSelectionCard
                     key={sub}
+                    title={sub}
+                    imageUrl={getCurriculumIcon(curriculumSubject)}
+                    fallbackIcon={<BookOpen size={42} />}
                     onClick={() => updateRouteUrl(selectedBoard, selectedClass, sub, 4, undefined, 'ALL')}
-                    className={`p-5 rounded-2xl bg-gradient-to-r ${pillColors[idx % pillColors.length]} font-black text-base tracking-wide shadow-md hover:scale-105 transition-all text-center uppercase flex items-center justify-center gap-2`}
-                  >
-                    <span>{sub}</span>
-                  </button>
-                ))}
+                  />;
+                })}
               </div>
             </div>
           )}

@@ -474,6 +474,12 @@ export const getQuestionsPage = async (params?: {
   return unwrapPaginated<Question>(payload);
 };
 
+export const getQuestionTypeCounts = async (params: { subject: string; classLevel: string }): Promise<{ type: string; count: number }[]> => {
+  const sp = new URLSearchParams({ subject: params.subject, classLevel: params.classLevel });
+  const res = await fetch(`${API_URL}/api/questions/type-counts?${sp.toString()}`, { headers: getHeaders() });
+  return handleResponse(res);
+};
+
 export const getQuestions = async (params?: Parameters<typeof getQuestionsPage>[0] & { maxPages?: number }): Promise<Question[]> => {
   const pageSize = params?.pageSize || 1000;
   const maxPages = params?.maxPages ?? 10; // safety cap (up to ~10k by default)

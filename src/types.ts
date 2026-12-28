@@ -501,6 +501,7 @@ export interface SchemeChapterRule {
   chapters: string[];           // Chapter names to pull from
   count: number;                // Number of questions from these chapters
   minCount?: number;            // Minimum from each chapter (for short answer distribution)
+  topicSelections?: { chapter: string; topic: string }[];
 }
 
 /** A single part (a), (b) etc. inside a Long Answer question */

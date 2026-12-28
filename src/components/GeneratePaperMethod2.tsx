@@ -510,9 +510,8 @@ const GeneratePaperMethod2: React.FC<GeneratePaperMethod2Props> = ({
                ]}
                onSelect={item => {
                   setSelectedSubject(item.id);
-                  const subjectChapters = sortChapters(chapters.filter(chapter => chapter.subjectId === item.id), chapter => chapter.name);
-                  setSelectedChapters(subjectChapters.map(chapter => chapter.id));
-                  setSelectedTopics(subjectChapters.flatMap(chapter => topics.filter(topic => topic.chapterId === chapter.id).map(topic => topic.id)));
+                  setSelectedChapters([]);
+                  setSelectedTopics([]);
                   setSearchedQuestions([]);
                   setCheckedQuestionIds([]);
                   setSelectedQuestions([]);

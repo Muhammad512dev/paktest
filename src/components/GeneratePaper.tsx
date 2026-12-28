@@ -820,7 +820,12 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                         matchesSectionType(q.type, sec.questionType) &&
                         q.subject === subjectName &&
                         (q.classLevel === className || !q.classLevel) &&
-                        isChapterMatch(q.chapter, rule.chapters) &&
+                        (rule.topicSelections?.length
+                           ? rule.topicSelections.some(selection =>
+                              isChapterMatch(q.chapter, [selection.chapter]) &&
+                              q.topic?.trim().toLowerCase() === selection.topic.trim().toLowerCase()
+                           )
+                           : isChapterMatch(q.chapter, rule.chapters)) &&
                         matchesSectionMedium(q, sec.languageMedium)
                      );
                      const shuffled = [...rulePool].sort(() => 0.5 - Math.random());
@@ -1175,7 +1180,18 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                      detail={s.description || `${classes.filter(c => c.syllabusId === s.id).length} academic grades`}
                      imageUrl={getCurriculumIcon(s)}
                      fallbackIcon={<Layers size={42} />}
-                     onClick={() => setState({ ...state, selectedSyllabus: s.id, step: 'CLASS', configMode: 'MANUAL' })}
+                     onClick={() => setState(prev => ({
+                        ...prev,
+                        selectedSyllabus: s.id,
+                        selectedClass: '',
+                        selectedSubject: '',
+                        selectedSchemeId: '',
+                        selectedChapters: [],
+                        selectedTopics: [],
+                        selectedQuestions: [],
+                        step: 'CLASS',
+                        configMode: 'MANUAL'
+                     }))}
                   />
                ))}
             </div>
@@ -1202,7 +1218,16 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Examination Board</label>
                      <select
                         value={state.selectedSyllabus || ''}
-                        onChange={e => setState(p => ({ ...p, selectedSyllabus: e.target.value, selectedClass: '', selectedSubject: '' }))}
+                        onChange={e => setState(p => ({
+                           ...p,
+                           selectedSyllabus: e.target.value,
+                           selectedClass: '',
+                           selectedSubject: '',
+                           selectedSchemeId: '',
+                           selectedChapters: [],
+                           selectedTopics: [],
+                           selectedQuestions: []
+                        }))}
                         className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-sm font-bold text-white outline-none focus:border-indigo-500 transition-colors"
                      >
                         <option value="">Select Board</option>
@@ -1215,7 +1240,15 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Grade</label>
                         <select
                            value={state.selectedClass || ''}
-                           onChange={e => setState(p => ({ ...p, selectedClass: e.target.value, selectedSubject: '' }))}
+                           onChange={e => setState(p => ({
+                              ...p,
+                              selectedClass: e.target.value,
+                              selectedSubject: '',
+                              selectedSchemeId: '',
+                              selectedChapters: [],
+                              selectedTopics: [],
+                              selectedQuestions: []
+                           }))}
                            disabled={!state.selectedSyllabus}
                            className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-sm font-bold text-white outline-none focus:border-indigo-500 transition-colors disabled:opacity-50"
                         >
@@ -1228,7 +1261,14 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Subject</label>
                         <select
                            value={state.selectedSubject || ''}
-                           onChange={e => setState(p => ({ ...p, selectedSubject: e.target.value }))}
+                           onChange={e => setState(p => ({
+                              ...p,
+                              selectedSubject: e.target.value,
+                              selectedSchemeId: '',
+                              selectedChapters: [],
+                              selectedTopics: [],
+                              selectedQuestions: []
+                           }))}
                            disabled={!state.selectedClass}
                            className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-sm font-bold text-white outline-none focus:border-indigo-500 transition-colors disabled:opacity-50"
                         >
@@ -1394,7 +1434,16 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                   detail={`${subjects.filter(s => s.classId === c.id).length} subjects · ${syllabuses.find(s => s.id === c.syllabusId)?.name || 'Academic grade'}`}
                   imageUrl={getCurriculumIcon(c)}
                   fallbackIcon={<GraduationCap size={42} />}
-                  onClick={() => setState({ ...state, selectedClass: c.id, step: 'SUBJECT' })}
+                  onClick={() => setState(prev => ({
+                     ...prev,
+                     selectedClass: c.id,
+                     selectedSubject: '',
+                     selectedSchemeId: '',
+                     selectedChapters: [],
+                     selectedTopics: [],
+                     selectedQuestions: [],
+                     step: 'SUBJECT'
+                  }))}
                />
             ))}
          </div>
@@ -1414,7 +1463,15 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
                   detail={`${allChapters.filter(chapter => chapter.subjectId === s.id).length} chapters · ${classes.find(c => c.id === s.classId)?.name || 'Subject'}`}
                   imageUrl={getCurriculumIcon(s)}
                   fallbackIcon={<Library size={42} />}
-                  onClick={() => setState({ ...state, selectedSubject: s.id, selectedSchemeId: '', step: 'CHAPTERS' })}
+                  onClick={() => setState(prev => ({
+                     ...prev,
+                     selectedSubject: s.id,
+                     selectedSchemeId: '',
+                     selectedChapters: [],
+                     selectedTopics: [],
+                     selectedQuestions: [],
+                     step: 'CHAPTERS'
+                  }))}
                />
             ))}
          </div>

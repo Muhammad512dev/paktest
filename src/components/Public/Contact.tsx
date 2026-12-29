@@ -3,11 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { Mail, Phone, MapPin, Send, Loader2, CheckCircle2, AlertCircle, MessageCircle, ArrowRight } from 'lucide-react';
 import { sendContactQuery, getSystemConfig } from '../../services/dataService';
 
+const CONTACT_EMAIL = 'muhammadrazabanker@gmail.com';
+
 const Contact: React.FC = () => {
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', message: '' });
   const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [config, setConfig] = useState({ 
-    platformEmail: '',
     platformAddress: '',
     platformName: 'PakParcha AI',
     platformContact: ''
@@ -18,7 +19,6 @@ const Contact: React.FC = () => {
         try {
             const data = await getSystemConfig();
             setConfig({
-                platformEmail: data.platformEmail || '',
                 platformAddress: data.platformAddress || '',
                 platformName: data.platformName || 'PakParcha AI',
                 platformContact: data.platformContact || ''
@@ -125,15 +125,15 @@ const Contact: React.FC = () => {
                   <p className="text-xs text-indigo-600 font-semibold mt-1">Official WhatsApp Desk</p>
                 </div>
               </div>}
-              {config.platformEmail && <div className="flex items-start gap-4">
+              <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shrink-0 border border-indigo-100 shadow-sm">
                   <Mail size={22} />
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-base">Electronic Mail</h4>
-                  <p className="text-slate-500 text-sm mt-1">{config.platformEmail}</p>
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="text-slate-500 text-sm mt-1 hover:text-indigo-600">{CONTACT_EMAIL}</a>
                 </div>
-              </div>}
+              </div>
             </div>
           </div>
 

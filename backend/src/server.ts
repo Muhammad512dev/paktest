@@ -1322,6 +1322,7 @@ app.get('/api/public/settings', async (req: any, res: any) => {
             // Return defaults if DB is empty
             return res.json({
                 platformName: 'PakParcha AI',
+                platformEmail: 'muhammadrazabanker@gmail.com',
                 currencySymbol: '$',
                 branding: { themeColor: '#4f46e5' }
             });

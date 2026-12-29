@@ -1,5 +1,5 @@
 import React from 'react';
-import { Scale, CheckSquare, AlertTriangle, HelpCircle, FileCheck, ShieldAlert, Mail } from 'lucide-react';
+import { Scale, CheckSquare, AlertTriangle, HelpCircle, FileCheck, ShieldAlert } from 'lucide-react';
 
 interface TermsProps {
   appName: string;
@@ -93,10 +93,25 @@ const TermsOfService: React.FC<TermsProps> = ({ appName }) => {
           </p>
         </section>
 
-        {/* Section 6 */}
         <section className="space-y-4">
           <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-3">
             <span className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-black">6</span>
+            Rewarded Ads & Tokens
+          </h2>
+          <p>
+            Rewarded-ad access is not currently active. If enabled, users will be told the reward and required action before choosing whether to view an ad. A verified completed ad may add 5 tokens; a saved question-bank paper costs 10 tokens. Ad-supported Starter access is limited to 5 saved papers per account per day. Guest access is limited to 3 generated papers per IP per day; guest papers are for download/printing and are not saved to an account.
+          </p>
+          <ul className="space-y-2.5 list-disc pl-5">
+            <li>Tokens have no cash value, cannot be sold or transferred, and may only be used for eligible features on {appName}.</li>
+            <li>Tokens are credited only after the ad provider verifies completion. An ad click is not required and does not earn tokens.</li>
+            <li>Ads may be unavailable or blocked. No token is earned unless a rewarded ad is successfully verified; paid plans remain subject to their own terms.</li>
+          </ul>
+        </section>
+
+        {/* Section 6 */}
+        <section className="space-y-4">
+          <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-3">
+            <span className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-black">7</span>
             Disclaimer of Warranties
           </h2>
           <p className="text-slate-600 text-sm">
@@ -107,11 +122,7 @@ const TermsOfService: React.FC<TermsProps> = ({ appName }) => {
         {/* Section 7 */}
         <section className="space-y-4 pt-6 border-t border-slate-200">
           <h2 className="text-xl md:text-2xl font-black text-slate-900">Contact for Legal Inquiries</h2>
-          <p>For questions or formal inquiries regarding these Terms of Service, please contact:</p>
-          <div className="flex items-center gap-2 px-4 py-2 bg-slate-100 rounded-xl text-sm font-semibold text-slate-800 w-fit">
-            <Mail size={16} className="text-indigo-600" />
-            <span>legal@{appName.toLowerCase().replace(/\s+/g, '')}.com</span>
-          </div>
+          <p>For questions or formal inquiries regarding these Terms of Service, contact us through the <a href="/contact" className="text-indigo-600 font-bold underline">Contact page</a>.</p>
         </section>
 
       </div>

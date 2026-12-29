@@ -175,14 +175,23 @@ const Pricing: React.FC<{ onNavigate: (view: string) => void }> = ({ onNavigate 
                             </button>
                         ) : (
                             <div className="space-y-2.5">
-                                <a
-                                    href={`https://wa.me/${(systemConfig?.platformContact || '').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi PakParcha Team! I want to activate the ${plan.name} Plan (${plan.currencySymbol}${plan.price}/month).\n\nPlease send me the bank / JazzCash / EasyPaisa payment details.`)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="w-full py-3.5 rounded-2xl font-black uppercase tracking-wider text-xs transition-all bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
-                                >
-                                    <MessageCircle size={17} /> Order on WhatsApp
-                                </a>
+                                {systemConfig?.platformContact ? (
+                                    <a
+                                        href={`https://wa.me/${systemConfig.platformContact.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi PakParcha Team! I want to activate the ${plan.name} Plan (${plan.currencySymbol}${plan.price}/month).\n\nPlease send me the bank / JazzCash / EasyPaisa payment details.`)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="w-full py-3.5 rounded-2xl font-black uppercase tracking-wider text-xs transition-all bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+                                    >
+                                        <MessageCircle size={17} /> Order on WhatsApp
+                                    </a>
+                                ) : (
+                                    <button
+                                        onClick={() => onNavigate('CONTACT')}
+                                        className="w-full py-3.5 rounded-2xl font-black uppercase tracking-wider text-xs transition-all bg-slate-900 text-white flex items-center justify-center gap-2"
+                                    >
+                                        <MessageCircle size={17} /> Contact Sales
+                                    </button>
+                                )}
                                 <p className="text-[11px] text-slate-400 text-center font-medium">⚡ Instant activation within 2 hours of payment receipt</p>
                             </div>
                         )}
@@ -208,7 +217,7 @@ const Pricing: React.FC<{ onNavigate: (view: string) => void }> = ({ onNavigate 
                       {[
                         'Choose plan or request customized quota',
                         'Pay via JazzCash, EasyPaisa, or Raast Bank Transfer',
-                        'Send screenshot on WhatsApp — activated within 2 hours'
+                        systemConfig?.platformContact ? 'Send screenshot on WhatsApp — activated within 2 hours' : 'Contact the sales team to arrange activation'
                       ].map((step, i) => (
                          <div key={i} className="flex items-start gap-2.5 text-xs text-slate-300 font-medium">
                             <div className="w-4 h-4 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center shrink-0 font-black text-[10px]">{i + 1}</div>
@@ -235,9 +244,9 @@ const Pricing: React.FC<{ onNavigate: (view: string) => void }> = ({ onNavigate 
                       </button>
                    )}
 
-                   <div className="mt-4 pt-4 border-t border-white/10 text-center">
-                     <span className="text-[11px] text-slate-400 font-medium">Official WhatsApp: <strong className="text-slate-200">{systemConfig?.platformContact || 'Available 7 Days a Week'}</strong></span>
-                   </div>
+                   {systemConfig?.platformContact && <div className="mt-4 pt-4 border-t border-white/10 text-center">
+                     <span className="text-[11px] text-slate-400 font-medium">Official WhatsApp: <strong className="text-slate-200">{systemConfig.platformContact}</strong></span>
+                   </div>}
                 </div>
             </div>
 

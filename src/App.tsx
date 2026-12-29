@@ -177,6 +177,10 @@ const App: React.FC = () => {
         REFUND: {
           title: 'Refund Policy | PakParcha AI',
           desc: 'Refund and cancellation policy for PakParcha AI subscriptions.'
+        },
+        'GUEST-GENERATOR': {
+          title: 'Guest Question-Bank Paper Generator | PakParcha AI',
+          desc: 'Create a question-bank exam paper as a guest. Rewarded-ad access is not currently active.'
         }
       };
 
@@ -186,8 +190,42 @@ const App: React.FC = () => {
       if (metaDesc) {
         metaDesc.setAttribute('content', currentSeo.desc);
       }
+      const ogTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
+      if (ogTitle) {
+        ogTitle.setAttribute('content', currentSeo.title);
+      }
+      const ogDescription = document.querySelector<HTMLMetaElement>('meta[property="og:description"]');
+      if (ogDescription) {
+        ogDescription.setAttribute('content', currentSeo.desc);
+      }
+      const twitterTitle = document.querySelector<HTMLMetaElement>('meta[name="twitter:title"]');
+      if (twitterTitle) {
+        twitterTitle.setAttribute('content', currentSeo.title);
+      }
+      const twitterDescription = document.querySelector<HTMLMetaElement>('meta[name="twitter:description"]');
+      if (twitterDescription) {
+        twitterDescription.setAttribute('content', currentSeo.desc);
+      }
+      const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      const canonicalUrl = new URL(window.location.pathname || '/', window.location.origin).href;
+      if (canonical) {
+        canonical.setAttribute('href', canonicalUrl);
+      }
+      const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+      if (ogUrl) {
+        ogUrl.setAttribute('content', canonicalUrl);
+      }
+      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+      if (robots) {
+        const noIndexViews = ['LOGIN', 'STUDENT_LOGIN', 'SIGNUP', 'GUEST-GENERATOR'];
+        robots.setAttribute('content', noIndexViews.includes(publicView) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1');
+      }
     } else {
       document.title = `${activeView.charAt(0).toUpperCase() + activeView.slice(1)} – ${systemConfig.platformName}`;
+      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+      if (robots) {
+        robots.setAttribute('content', 'noindex,nofollow');
+      }
     }
   }, [publicView, activeView, user, systemConfig.platformName]);
 

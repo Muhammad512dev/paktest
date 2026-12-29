@@ -1,16 +1,16 @@
 
 import React, { useState, useEffect } from 'react';
-import { Mail, Phone, MapPin, Send, Loader2, CheckCircle2, AlertCircle, Clock, MessageCircle, ArrowRight } from 'lucide-react';
+import { Mail, Phone, MapPin, Send, Loader2, CheckCircle2, AlertCircle, MessageCircle, ArrowRight } from 'lucide-react';
 import { sendContactQuery, getSystemConfig } from '../../services/dataService';
 
 const Contact: React.FC = () => {
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', message: '' });
   const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [config, setConfig] = useState({ 
-    platformEmail: 'support@pakparchaai.com', 
-    platformAddress: 'Punjab, Pakistan (Serving Lahore, Multan, Rawalpindi, Faisalabad & All Boards)', 
+    platformEmail: '',
+    platformAddress: '',
     platformName: 'PakParcha AI',
-    platformContact: '+92 300 0000000'
+    platformContact: ''
   });
 
   useEffect(() => {
@@ -18,10 +18,10 @@ const Contact: React.FC = () => {
         try {
             const data = await getSystemConfig();
             setConfig({
-                platformEmail: data.platformEmail || 'support@pakparchaai.com',
-                platformAddress: data.platformAddress || 'Punjab, Pakistan (Serving Lahore, Multan, Rawalpindi, Faisalabad & All Boards)',
+                platformEmail: data.platformEmail || '',
+                platformAddress: data.platformAddress || '',
                 platformName: data.platformName || 'PakParcha AI',
-                platformContact: data.platformContact || '+92 300 0000000'
+                platformContact: data.platformContact || ''
             });
         } catch (e) {}
     };
@@ -106,7 +106,7 @@ const Contact: React.FC = () => {
           <div>
             <h3 className="text-2xl font-black text-slate-900 mb-6 font-serif">Contact Information</h3>
             <div className="space-y-6">
-              <div className="flex items-start gap-4">
+              {config.platformAddress && <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shrink-0 border border-indigo-100 shadow-sm">
                   <MapPin size={22} />
                 </div>
@@ -114,8 +114,8 @@ const Contact: React.FC = () => {
                   <h4 className="font-bold text-slate-900 text-base">Headquarters</h4>
                   <p className="text-slate-500 text-sm mt-1">{config.platformAddress}</p>
                 </div>
-              </div>
-              <div className="flex items-start gap-4">
+              </div>}
+              {config.platformContact && <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shrink-0 border border-indigo-100 shadow-sm">
                   <Phone size={22} />
                 </div>
@@ -124,69 +124,35 @@ const Contact: React.FC = () => {
                   <p className="text-slate-500 text-sm mt-1">{config.platformContact}</p>
                   <p className="text-xs text-indigo-600 font-semibold mt-1">Official WhatsApp Desk</p>
                 </div>
-              </div>
-              <div className="flex items-start gap-4">
+              </div>}
+              {config.platformEmail && <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shrink-0 border border-indigo-100 shadow-sm">
                   <Mail size={22} />
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-base">Electronic Mail</h4>
                   <p className="text-slate-500 text-sm mt-1">{config.platformEmail}</p>
-                  <p className="text-slate-500 text-sm">admissions@{config.platformEmail.split('@')[1]}</p>
                 </div>
-              </div>
+              </div>}
             </div>
           </div>
 
-          <div className="bg-slate-900 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 text-white relative overflow-hidden border border-slate-800 shadow-2xl">
+          {config.platformContact && <div className="bg-slate-900 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 text-white relative overflow-hidden border border-slate-800 shadow-2xl">
             <div className="relative z-10">
               <h4 className="font-bold text-lg mb-6 flex items-center gap-2 font-serif text-white">
-                <Clock size={20} className="text-indigo-400" /> Academic Helpline Status
+                <MessageCircle size={20} className="text-indigo-400" /> WhatsApp Support
               </h4>
-              
-              <div className="space-y-6">
-                <div className="p-5 rounded-2xl bg-slate-800 border border-slate-700 backdrop-blur-sm">
-                  <div className="flex items-start gap-4">
-                    <div className="p-3 bg-emerald-500/20 text-emerald-400 rounded-xl shrink-0 border border-emerald-500/30">
-                      <MessageCircle size={24} />
-                    </div>
-                    <div>
-                      <span className="block text-xs font-black text-emerald-400 uppercase tracking-widest mb-1">Live WhatsApp Support</span>
-                      <p className="text-white font-black text-xl tracking-tight mb-1 font-mono">
-                        {config.platformContact}
-                      </p>
-                      <p className="text-slate-400 text-xs font-medium">Fastest response time for teachers and principals.</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center text-sm border-b border-white/10 pb-3">
-                    <span className="text-slate-300 font-medium">Daily Support Desk</span>
-                    <span className="font-bold text-indigo-300">9:00 AM - 9:00 PM PST</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-300 font-medium">Operation Days</span>
-                    <span className="font-bold text-emerald-400 flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      Monday through Sunday
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-6 border-t border-white/10">
-                   <a 
-                      href={`https://wa.me/${config.platformContact.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full py-3.5 bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/30"
-                   >
-                      Chat Directly on WhatsApp <ArrowRight size={14} />
-                   </a>
-                </div>
-              </div>
+              <p className="text-white font-black text-xl tracking-tight mb-5 font-mono">{config.platformContact}</p>
+              <a
+                href={`https://wa.me/${config.platformContact.replace(/[^0-9]/g, '')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-3.5 bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/30"
+              >
+                Chat Directly on WhatsApp <ArrowRight size={14} />
+              </a>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

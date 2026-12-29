@@ -14,10 +14,10 @@ PakParcha AI is an automated examination generation and curriculum management sy
 - **School Branding & Crest**: Automated watermark and institutional crest placement on printable PDFs.
 
 ## Official Resources & Links
-- [Homepage & Live Demo](https://pakparchaai.com/)
-- [Pricing Plans](https://pakparchaai.com/#pricing)
-- [About the Platform](https://pakparchaai.com/about)
-- [Educational Blog & Exam Guides](https://pakparchaai.com/blog)
-- [Help & Support Center](https://pakparchaai.com/support)
-- [Privacy Policy](https://pakparchaai.com/privacy)
-- [Terms of Service](https://pakparchaai.com/terms)
+- [Homepage & Live Demo](https://www.pakparchaai.com/)
+- [Pricing Plans](https://www.pakparchaai.com/pricing)
+- [About the Platform](https://www.pakparchaai.com/about)
+- [Educational Blog & Exam Guides](https://www.pakparchaai.com/blog)
+- [Help & Support Center](https://www.pakparchaai.com/contact)
+- [Privacy Policy](https://www.pakparchaai.com/privacy)
+- [Terms of Service](https://www.pakparchaai.com/terms)

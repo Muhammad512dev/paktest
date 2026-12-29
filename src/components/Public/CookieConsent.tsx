@@ -37,7 +37,7 @@ const CookieConsent: React.FC<CookieConsentProps> = ({ onNavigate }) => {
             <div className="w-8 h-8 rounded-lg bg-indigo-600/30 text-indigo-400 flex items-center justify-center shrink-0">
               <Cookie size={18} />
             </div>
-            <span>Cookie & Ad Consent</span>
+            <span>Privacy & Advertising Choices</span>
           </div>
           <button 
             onClick={() => setIsVisible(false)} 
@@ -49,7 +49,7 @@ const CookieConsent: React.FC<CookieConsentProps> = ({ onNavigate }) => {
         </div>
 
         <p className="text-xs text-slate-300 leading-relaxed">
-          We use cookies and third-party advertising partners (such as Google AdSense) to analyze traffic, personalize advertisements, and enhance your learning experience. Read our{' '}
+          This app currently does not load Google advertising tags. Essential browser storage supports account sessions and guest limits. If optional analytics or ads are enabled later, we will update this notice and request any required consent. Read our{' '}
           <button 
             onClick={() => onNavigate('PRIVACY')} 
             className="text-indigo-400 font-bold underline hover:text-indigo-300"

@@ -221,13 +221,11 @@ const About: React.FC<AboutProps> = ({ appName, videoUrl }) => {
 
           <div className="flex items-center justify-center gap-4">
             <a 
-              href="https://wa.me/923000000000" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="px-6 py-3.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold rounded-2xl text-xs sm:text-sm flex items-center gap-2 shadow-lg transition-all active:scale-95"
+              href="/contact"
+              className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl text-xs sm:text-sm flex items-center gap-2 shadow-lg transition-all active:scale-95"
             >
               <Phone size={16} />
-              <span>Contact via WhatsApp Helpline</span>
+              <span>Contact Support</span>
             </a>
           </div>
         </div>

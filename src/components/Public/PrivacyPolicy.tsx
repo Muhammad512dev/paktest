@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Lock, Eye, FileText, CheckCircle, Mail, Globe, Server } from 'lucide-react';
+import { Shield, Lock, Eye, FileText, CheckCircle, Globe, Server } from 'lucide-react';
 
 interface PolicyProps {
   appName: string;
@@ -17,7 +17,7 @@ const PrivacyPolicy: React.FC<PolicyProps> = ({ appName }) => {
           Privacy Policy
         </h1>
         <p className="text-slate-500 text-sm md:text-base max-w-2xl mx-auto">
-          Last updated: {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+          Last updated: December 30, 2026
         </p>
       </div>
 
@@ -64,27 +64,27 @@ const PrivacyPolicy: React.FC<PolicyProps> = ({ appName }) => {
           </ul>
         </section>
 
-        {/* Section 3 - Google AdSense & Third-Party Cookies */}
+        {/* Section 3 - Advertising and Rewarded Ads */}
         <section className="space-y-4 bg-slate-50 p-6 md:p-8 rounded-2xl border border-slate-200">
           <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-3">
             <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-sm font-black">3</span>
-            Google AdSense & Third-Party Advertising
+            Advertising, Cookies & Rewarded Ads
           </h2>
           <p>
-            We may display advertisements served by third-party advertising partners, including <strong>Google AdSense</strong>.
+            This application does not currently load Google AdSense or Google Ad Manager ad tags. If advertising is enabled, this policy and the consent notice will describe the providers and data use before ads are served.
           </p>
           <ul className="space-y-3 list-none pl-2 text-slate-600 text-sm">
             <li className="flex items-start gap-2.5">
               <Eye size={18} className="text-indigo-600 shrink-0 mt-0.5" />
-              <span>Google and third-party vendors use cookies (such as the DoubleClick DART cookie) to serve ads based on a user's prior visits to our website or other websites across the internet.</span>
+              <span>When enabled, advertising partners may use cookies or similar identifiers and may receive technical information such as IP address, browser/device data, and ad interaction events, subject to your consent and the partners' privacy settings.</span>
             </li>
             <li className="flex items-start gap-2.5">
               <Lock size={18} className="text-indigo-600 shrink-0 mt-0.5" />
-              <span>Users may opt out of personalized advertising by visiting <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer" className="text-indigo-600 font-bold underline">Google Ads Settings</a> or <a href="https://www.aboutads.info" target="_blank" rel="noopener noreferrer" className="text-indigo-600 font-bold underline">www.aboutads.info</a>.</span>
+              <span>Rewarded ads, if introduced, will be shown only after a clear user choice. A reward will be credited only after the ad provider verifies completion; clicking an ad is never required to earn tokens.</span>
             </li>
             <li className="flex items-start gap-2.5">
               <Globe size={18} className="text-indigo-600 shrink-0 mt-0.5" />
-              <span>Third-party ad servers or ad networks use technology in their advertisements and links that appear on {appName}, which are sent directly to your browser. They automatically receive your IP address when this occurs.</span>
+              <span>Ad-supported access is planned to grant 5 non-transferable tokens for a verified completed rewarded ad. Tokens can only be used within {appName}; they have no cash value and cannot be transferred.</span>
             </li>
           </ul>
         </section>
@@ -139,14 +139,8 @@ const PrivacyPolicy: React.FC<PolicyProps> = ({ appName }) => {
         <section className="space-y-4 pt-6 border-t border-slate-200">
           <h2 className="text-xl md:text-2xl font-black text-slate-900">Questions & Privacy Requests</h2>
           <p>
-            If you have questions regarding this Privacy Policy, wish to request data correction or deletion, please reach out to us:
+            If you have questions regarding this Privacy Policy or wish to request data correction or deletion, contact us through the <a href="/contact" className="text-indigo-600 font-bold underline">Contact page</a>.
           </p>
-          <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-slate-800">
-            <div className="flex items-center gap-2 px-4 py-2 bg-slate-100 rounded-xl">
-              <Mail size={16} className="text-indigo-600" />
-              <span>privacy@{appName.toLowerCase().replace(/\s+/g, '')}.com</span>
-            </div>
-          </div>
         </section>
 
       </div>

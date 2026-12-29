@@ -1321,9 +1321,7 @@ app.get('/api/public/settings', async (req: any, res: any) => {
         if (!settings) {
             // Return defaults if DB is empty
             return res.json({
-                platformName: 'ExamForge AI',
-                platformEmail: 'support@examforge.com',
-                platformAddress: '123 Education St, Tech City',
+                platformName: 'PakParcha AI',
                 currencySymbol: '$',
                 branding: { themeColor: '#4f46e5' }
             });

@@ -51,11 +51,15 @@ const PrivacyPolicy: React.FC<PolicyProps> = ({ appName }) => {
             </li>
             <li className="flex items-start gap-2.5">
               <CheckCircle size={18} className="text-emerald-500 shrink-0 mt-0.5" />
-              <span><strong>Academic & Test Data:</strong> Curriculum configurations, saved exam papers, question selections, student test submissions, grading records, and performance reports.</span>
+              <span><strong>Academic & Test Data:</strong> Curriculum configurations, saved exam papers, question selections, student test submissions, grading records, and performance reports. Guest papers are generated for download and are not saved to an account.</span>
             </li>
             <li className="flex items-start gap-2.5">
               <CheckCircle size={18} className="text-emerald-500 shrink-0 mt-0.5" />
               <span><strong>Log & Device Data:</strong> IP address, browser type, operating system, referring URLs, device identifiers, and timestamps of platform visits.</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle size={18} className="text-emerald-500 shrink-0 mt-0.5" />
+              <span><strong>Guest Generator:</strong> A server-keyed hash derived from your IP address is used to enforce the daily guest-paper limit and is deleted after that day. Guest token sessions and their balances expire after 30 days.</span>
             </li>
           </ul>
         </section>

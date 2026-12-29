@@ -40,6 +40,8 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
       longQuestionInstruction: paper.longQuestionInstruction ?? 'Write detailed answers to the following questions.',
       longQuestionInstructionUrdu: paper.longQuestionInstructionUrdu ?? 'درج ذیل سوالات کے تفصیلی جوابات لکھیں۔'
    });
+   const [saveRequestId] = useState(() => crypto.randomUUID());
+   const [isSavingPaper, setIsSavingPaper] = useState(false);
    const [isSelectionModalOpen, setIsSelectionModalOpen] = useState(false);
    const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
    const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
@@ -640,6 +642,8 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
    };
 
    const handleFinalSave = async () => {
+      if (isSavingPaper) return;
+      setIsSavingPaper(true);
       const structureWithLanguage = Object.fromEntries(
          Object.entries(currentPaper.structure || {}).map(([id, sec]: any) => [id, { ...sec, languageMedium: saveForm.languageMedium }])
       );
@@ -666,13 +670,15 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
       };
 
       try {
-         await savePaper(fullPaperPayload);
+         await savePaper(fullPaperPayload, saveRequestId);
          setIsSaveModalOpen(false);
          alert('Paper successfully saved to institution repository!');
          onBack();
       } catch (error) {
          console.error("Save failed:", error);
-         alert('Failed to save paper. Please check your connection and try again.');
+         alert(error instanceof Error ? error.message : 'Failed to save paper. Please check your connection and try again.');
+      } finally {
+         setIsSavingPaper(false);
       }
    };
 
@@ -1535,9 +1541,10 @@ const PaperEditor: React.FC<PaperEditorProps> = ({ paper, onBack, user }) => {
                      <button onClick={() => setIsSaveModalOpen(false)} className="flex-1 py-4 text-sm font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-2xl transition-all">Discard</button>
                      <button
                         onClick={handleFinalSave}
-                        className="flex-[2] py-4 bg-indigo-600 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 flex items-center justify-center gap-3 transition-all"
+                        disabled={isSavingPaper}
+                        className="flex-[2] py-4 bg-indigo-600 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 flex items-center justify-center gap-3 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                      >
-                        <Check size={20} /> Finalize & Save
+                        <Check size={20} /> {isSavingPaper ? 'Saving…' : 'Finalize & Save'}
                      </button>
                   </div>
                </div>

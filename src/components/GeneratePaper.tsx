@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { WizardState, Question, Difficulty, PaperStructure, PaperSectionConfig, User, WatermarkType, PaperLayoutMode, School, UserRole, getDefaultSectionInstruction, getDefaultSectionInstructionUrdu, PairingScheme, SchemeSectionDef, SchemeVersion } from '../types';
 import {
-   getSyllabuses, getClasses, getSubjects, getChapters, getTopics, getQuestions, getQuestionTypes, getSchoolById, getSystemConfig, checkAndTrackAiUsage, getSchemes
+   getSyllabuses, getClasses, getSubjects, getChapters, getTopics, getQuestions, getQuestionTypes, getSchoolById, getSystemConfig, checkAndTrackAiUsage, getSchemes, getPaperAccessStatus, PaperAccessStatus
 } from '../services/dataService';
 import { generatePaperFromDocument, AISectionRequest } from '../services/geminiService';
 import { MOCK_SCHOOLS } from '../constants';
@@ -33,6 +33,8 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    const [questionTypes, setQuestionTypes] = useState<any[]>([]);
    const [schoolData, setSchoolData] = useState<School | null>(null);
    const [allSchemes, setAllSchemes] = useState<PairingScheme[]>([]);
+   const [paperAccess, setPaperAccess] = useState<PaperAccessStatus | null>(null);
+   const [paperAccessError, setPaperAccessError] = useState('');
 
    // Repository for Manual Generation
    const [repoQuestions, setRepoQuestions] = useState<Question[]>([]);
@@ -102,6 +104,18 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
       watermark: 'Monogram',
       isOnline: false
    });
+
+   useEffect(() => {
+      let isCurrent = true;
+      getPaperAccessStatus()
+         .then(access => {
+            if (isCurrent) setPaperAccess(access);
+         })
+         .catch(error => {
+            if (isCurrent) setPaperAccessError(error instanceof Error ? error.message : 'Could not load paper access status.');
+         });
+      return () => { isCurrent = false; };
+   }, [user.id]);
 
    /* Refactored data loading to handle async responses correctly and support Super Admin */
    useEffect(() => {
@@ -1119,24 +1133,55 @@ const GeneratePaper: React.FC<GeneratePaperProps> = ({ onBack, user, onEditorEnt
    };
 
    const [editingSection, setEditingSection] = useState<PaperSectionConfig | null>(null);
+   const adPlanCannotGenerate = Boolean(
+      paperAccess?.isAdSupported &&
+      ((paperAccess.tokenBalance ?? 0) < paperAccess.tokensPerPaper || paperAccess.papersRemainingToday === 0)
+   );
 
    if (state.step === 'METHOD_SELECT') return (
       <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto">
          <button onClick={onBack} className="text-gray-400 hover:text-gray-900 flex items-center gap-2 mb-8 font-bold text-xs sm:text-sm uppercase tracking-widest transition-colors"><ArrowLeft size={16} /> Exit Generator</button>
+         {paperAccess?.isAdSupported && (
+            <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
+               <div className="flex items-start gap-3">
+                  <Info size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                  <div>
+                     <p className="font-black">Ad-supported Starter access — Question Bank only</p>
+                     <p className="mt-1 text-sm">
+                        {paperAccess.tokenBalance} tokens available. Each saved paper costs {paperAccess.tokensPerPaper} tokens; one completed ad earns {paperAccess.tokensPerAd} tokens.
+                        {' '}Daily limit: {paperAccess.papersGeneratedToday}/{paperAccess.dailyLimit} papers.
+                     </p>
+                     {!paperAccess.rewardAdsAvailable && (
+                        <p className="mt-2 text-sm font-bold">
+                           Rewarded ads are not configured yet. Tokens cannot be earned until Google Ad Manager verification is set up.
+                        </p>
+                     )}
+                     {adPlanCannotGenerate && paperAccess.rewardAdsAvailable && (
+                        <p className="mt-2 text-sm font-bold">You need 10 tokens and an available daily paper slot to continue.</p>
+                     )}
+                  </div>
+               </div>
+            </div>
+         )}
+         {paperAccessError && (
+            <div role="alert" className="mb-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+               {paperAccessError}
+            </div>
+         )}
          <div className="mb-8">
             <p className="text-xs font-black uppercase tracking-[0.2em] text-indigo-600">Paper Generator</p>
             <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-2">Choose a generation method</h1>
             <p className="text-slate-500 mt-2">Each method has its own separate workflow. Choose one to begin.</p>
          </div>
          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <button type="button" onClick={() => setState(prev => ({ ...prev, step: 'SYLLABUS' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-indigo-500 hover:shadow-xl transition-all">
+            <button type="button" disabled={adPlanCannotGenerate} onClick={() => setState(prev => ({ ...prev, step: 'SYLLABUS' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-indigo-500 hover:shadow-xl transition-all disabled:cursor-not-allowed disabled:opacity-50">
                <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><BookOpen size={26} /></div>
                <span className="text-xs font-black uppercase tracking-widest text-indigo-600">Method 1</span>
                <h2 className="text-2xl font-black text-slate-900 mt-2">Standard Paper Generator</h2>
                <p className="text-sm leading-relaxed text-slate-500 mt-3">Use the current syllabus, scheme, layout, and automatic question-bank setup.</p>
                <span className="inline-flex items-center gap-2 mt-7 text-sm font-black text-indigo-700">Start Method 1 <ChevronRight size={17} /></span>
             </button>
-            <button type="button" onClick={() => setState(prev => ({ ...prev, step: 'METHOD2' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-violet-500 hover:shadow-xl transition-all">
+            <button type="button" disabled={adPlanCannotGenerate} onClick={() => setState(prev => ({ ...prev, step: 'METHOD2' }))} className="group min-h-64 text-left p-7 sm:p-9 bg-white border-2 border-slate-200 rounded-3xl hover:border-violet-500 hover:shadow-xl transition-all disabled:cursor-not-allowed disabled:opacity-50">
                <div className="w-14 h-14 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center mb-6 group-hover:bg-violet-600 group-hover:text-white transition-colors"><ListChecks size={26} /></div>
                <span className="text-xs font-black uppercase tracking-widest text-violet-600">Method 2</span>
                <h2 className="text-2xl font-black text-slate-900 mt-2">Question-by-Question Paper</h2>

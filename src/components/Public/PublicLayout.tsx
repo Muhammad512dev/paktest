@@ -62,6 +62,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children, currentView, onNa
     { id: 'BOOKS', label: 'Books' },
     { id: 'LESSON_PLANS', label: 'Lesson Plans' },
     { id: 'QUIZ', label: 'Quiz' },
+    { id: 'GUEST-GENERATOR', label: 'Generate as Guest' },
     { id: 'BLOG', label: 'Blog' },
     { id: 'ABOUT', label: 'About' },
     { id: 'CONTACT', label: 'Contact' },

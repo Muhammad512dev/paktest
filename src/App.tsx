@@ -13,6 +13,7 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 import PublicLayout from './components/Public/PublicLayout';
 import Home from './components/Public/Home';
 import SignUp from './components/SignUp';
+import GuestPaperGenerator from './components/Public/GuestPaperGenerator';
 
 const SchoolAdminDashboard = lazyWithRetry(() => import('./components/School/SchoolAdminDashboard'));
 const GeneratePaper = lazyWithRetry(() => import('./components/GeneratePaper'));
@@ -71,7 +72,7 @@ const App: React.FC = () => {
       } else {
         const parts = path.substring(1).split('/');
         const route = parts[0].toUpperCase();
-        const publicRoutes = ['PRICING', 'ABOUT', 'CONTACT', 'NOTES', 'LESSON_PLANS', 'BOOKS', 'PAST_PAPERS', 'QUIZ', 'BLOG', 'LOGIN', 'STUDENT_LOGIN', 'SIGNUP', 'PRIVACY', 'TERMS', 'DISCLAIMER', 'REFUND'];
+        const publicRoutes = ['PRICING', 'ABOUT', 'CONTACT', 'NOTES', 'LESSON_PLANS', 'BOOKS', 'PAST_PAPERS', 'QUIZ', 'BLOG', 'GUEST-GENERATOR', 'LOGIN', 'STUDENT_LOGIN', 'SIGNUP', 'PRIVACY', 'TERMS', 'DISCLAIMER', 'REFUND'];
         if (publicRoutes.includes(route)) {
           setPublicView(route);
         } else {
@@ -353,6 +354,7 @@ const App: React.FC = () => {
         {publicView === 'BOOKS' && <Books />}
         {publicView === 'PAST_PAPERS' && <PastPapers />}
         {publicView === 'QUIZ' && <Quiz />}
+        {publicView === 'GUEST-GENERATOR' && <GuestPaperGenerator />}
         {publicView === 'BLOG' && <Blog />}
         {publicView === 'PRIVACY' && <PrivacyPolicy appName={systemConfig.platformName || 'PakParcha'} />}
         {publicView === 'TERMS' && <TermsOfService appName={systemConfig.platformName || 'PakParcha'} />}

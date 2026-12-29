@@ -48,13 +48,64 @@ model User {
   preferences        Json?
   notificationConfig Json?
   securityConfig     Json?
+  tokenBalance       Int              @default(0)
+  dailyPaperDate     DateTime?
+  dailyPaperCount    Int              @default(0)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   assignedClasses    String[]
   assignedSubjects   String[]
   activityLogs       ActivityLog[]
   papers             ExamPaper[]
+  tokenTransactions  TokenTransaction[]
   school             School?       @relation(fields: [schoolId], references: [id])
+}
+
+model TokenTransaction {
+  id          String   @id @default(uuid())
+  userId      String
+  amount      Int
+  type        String
+  referenceId String?
+  idempotencyKey String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@unique([userId, idempotencyKey])
+}
+
+model GuestWallet {
+  id            String                  @id @default(uuid())
+  ipHash        String
+  tokenBalance  Int                     @default(0)
+  expiresAt     DateTime
+  createdAt     DateTime                @default(now())
+  transactions  GuestTokenTransaction[]
+
+  @@index([ipHash])
+  @@index([expiresAt])
+}
+
+model GuestTokenTransaction {
+  id            String      @id @default(uuid())
+  guestWalletId String
+  amount        Int
+  type          String
+  referenceId   String?
+  createdAt     DateTime    @default(now())
+  guestWallet   GuestWallet @relation(fields: [guestWalletId], references: [id], onDelete: Cascade)
+
+  @@index([guestWalletId, createdAt])
+}
+
+model GuestPaperUsage {
+  id         String   @id @default(uuid())
+  ipHash     String
+  day        DateTime
+  paperCount Int      @default(0)
+
+  @@unique([ipHash, day])
 }
 
 model SubscriptionPlan {

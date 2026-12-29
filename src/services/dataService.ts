@@ -552,6 +552,22 @@ export const addQuestionsBulk = async (questions: Question[]) => {
 };
 
 // --- PAPERS ---
+export interface PaperAccessStatus {
+  isAdSupported: boolean;
+  tokenBalance: number | null;
+  papersGeneratedToday: number;
+  papersRemainingToday: number | null;
+  dailyLimit: number | null;
+  tokensPerPaper: number;
+  tokensPerAd: number;
+  rewardAdsAvailable: boolean;
+}
+
+export const getPaperAccessStatus = async (): Promise<PaperAccessStatus> => {
+  const res = await fetch(`${API_URL}/api/paper-access`, { headers: getHeaders() });
+  return handleResponse(res);
+};
+
 export const getPapersBySchool = async (schoolId: string) => {
   const sp = new URLSearchParams({ pageSize: '1000' });
   if (schoolId) sp.set('schoolId', schoolId);
@@ -566,10 +582,14 @@ export const getPaperById = async (id: string): Promise<ExamPaper> => {
   return handleResponse(res);
 };
 
-export const savePaper = async (paper: ExamPaper) => {
+export const savePaper = async (paper: ExamPaper, idempotencyKey?: string) => {
+  const headers = {
+    ...getHeaders(),
+    ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})
+  };
   const res = await fetch(`${API_URL}/api/papers`, {
     method: 'POST',
-    headers: getHeaders(),
+    headers,
     body: JSON.stringify(paper)
   });
   return handleResponse(res);

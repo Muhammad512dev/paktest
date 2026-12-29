@@ -30,6 +30,20 @@ npx prisma db push
 npx ts-node prisma/seed.ts
 ```
 
+## 3a. Ad-supported paper access
+The token wallet and paper-usage fields are added by the migration in `backend/prisma/migrations/20261229_add_ad_token_wallet`.
+Apply it from the `backend` directory after configuring `DATABASE_URL`:
+
+```bash
+npx prisma migrate deploy
+```
+
+Starter-plan paper charging remains disabled by default. Do not set `AD_SUPPORTED_ACCESS_ENABLED=true` until a rewarded-ad provider and its server-side reward verification are configured; no browser-only ad completion event may credit tokens.
+
+For Google-served web rewarded ads, use Google Ad Manager's rewarded inventory with Google Publisher Tag and its server-side verification (SSV) callback. Standard AdSense Auto ads do not provide the verified reward callback required by this token flow. After setup, the backend must validate Google's signed callback, reject duplicate transaction IDs, and only then credit 5 non-transferable tokens. The current build intentionally keeps ad rewards unavailable; configure the GAM ad unit and verification endpoint before enabling this access mode.
+
+When enabled, Starter-school users are limited to question-bank papers (10 tokens each, 5 papers per day). Guest sessions use the public question bank, are tied to a hashed IP, allow at most 3 papers per IP per Pakistan calendar day, and return a print/download-only paper without saving it. Guest wallets expire after 30 days. Both account and guest rewards remain unavailable until the GAM SSV callback is implemented and configured.
+
 ## 4. Run Server
 ```bash
 # Dev mode

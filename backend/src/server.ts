@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { createHmac } from 'crypto';
 // Fixed: Use namespace import for Prisma to bypass missing generated types in the current environment
 import * as Prisma from '@prisma/client';
 import dotenv from 'dotenv';
@@ -54,6 +55,7 @@ app.use(helmet({
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;
+const AD_SUPPORTED_ACCESS_ENABLED = process.env.AD_SUPPORTED_ACCESS_ENABLED === 'true';
 if (!JWT_SECRET) {
     console.error('FATAL: JWT_SECRET environment variable is not set.');
     process.exit(1);
@@ -148,6 +150,35 @@ const authenticate = (req: any, res: any, next: any) => {
         next();
     } catch (e) {
         return res.status(403).json({ error: 'Invalid token' });
+    }
+};
+
+const hashGuestIp = (ip: string): string => createHmac('sha256', JWT_SECRET || '').update(ip).digest('hex');
+
+const authenticateGuest = async (req: any, res: any, next: any) => {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Guest session required.' });
+
+    try {
+        const claims = jwt.verify(token, JWT_SECRET) as any;
+        const ipHash = hashGuestIp(req.ip);
+        if (claims.role !== 'GUEST' || !claims.guestWalletId || claims.ipHash !== ipHash) {
+            return res.status(403).json({ error: 'Guest session is invalid for this connection.' });
+        }
+
+        const wallet = await prisma.guestWallet.findFirst({
+            where: { id: claims.guestWalletId, ipHash, expiresAt: { gt: new Date() } }
+        });
+        if (!wallet) return res.status(403).json({ error: 'Guest session has expired. Start a new guest session.' });
+        req.guestWallet = wallet;
+        next();
+    } catch (error) {
+        if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
+            return res.status(403).json({ error: 'Guest session is invalid or expired.' });
+        }
+        console.error('Guest session verification failed:', error);
+        res.status(500).json({ error: 'Could not verify guest session.' });
     }
 };
 
@@ -276,10 +307,300 @@ const runGemini = async (model: string, parts: any[], json = true) => {
     throw new Error(`All Gemini API keys failed. Last error: ${lastError?.message}`);
 };
 
-const requireStaffAI = (req: any, res: any, next: any) => {
+const requireStaffAI = async (req: any, res: any, next: any) => {
     if (req.user?.role === 'STUDENT') return res.status(403).json({ error: 'Student accounts cannot use staff AI tools.' });
-    next();
+    if (req.user?.role === 'SUPER_ADMIN') return next();
+    if (!req.user?.schoolId) return res.status(403).json({ error: 'AI tools require a paid school plan.' });
+
+    try {
+        const school = await prisma.school.findUnique({
+            where: { id: req.user.schoolId },
+            select: { subscriptionPlan: true }
+        });
+        if (!school) return res.status(403).json({ error: 'School plan could not be verified.' });
+
+        const plan = await prisma.subscriptionPlan.findUnique({
+            where: { name: school.subscriptionPlan },
+            select: { price: true }
+        });
+        const isFreePlan = school.subscriptionPlan.toLowerCase() === 'starter' || (plan?.price ?? 0) <= 0;
+        if (isFreePlan) {
+            return res.status(403).json({ error: 'AI generation is not included in the ad-supported plan. Use the question bank or upgrade your plan.' });
+        }
+        next();
+    } catch (error) {
+        console.error('Failed to verify school plan for AI access:', error);
+        res.status(500).json({ error: 'Could not verify AI access for this school.' });
+    }
 };
+
+const getPakistanDayStart = (): Date => {
+    const nowInPakistan = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    nowInPakistan.setUTCHours(0, 0, 0, 0);
+    return new Date(nowInPakistan.getTime() - 5 * 60 * 60 * 1000);
+};
+
+const getAdSupportedPlan = async (schoolId: string) => {
+    if (!AD_SUPPORTED_ACCESS_ENABLED) return false;
+
+    const school = await prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { subscriptionPlan: true }
+    });
+    if (!school) throw new Error('School not found.');
+
+    const plan = await prisma.subscriptionPlan.findUnique({
+        where: { name: school.subscriptionPlan },
+        select: { price: true }
+    });
+    return school.subscriptionPlan.toLowerCase() === 'starter' || (plan?.price ?? 0) <= 0;
+};
+
+class PaperAccessError extends Error {
+    statusCode: number;
+
+    constructor(message: string, statusCode: number) {
+        super(message);
+        this.statusCode = statusCode;
+    }
+}
+
+app.get('/api/paper-access', authenticate, async (req: any, res: any) => {
+    if (req.user.role === 'SUPER_ADMIN') {
+        return res.json({ isAdSupported: false, tokenBalance: null, papersGeneratedToday: 0, papersRemainingToday: null, dailyLimit: null, tokensPerPaper: 10, tokensPerAd: 5, rewardAdsAvailable: false });
+    }
+    if (req.user.role === 'STUDENT') return res.status(403).json({ error: 'Student accounts cannot generate papers.' });
+    if (!req.user.schoolId) return res.status(400).json({ error: 'School ID required.' });
+
+    try {
+        const [isAdSupported, account] = await Promise.all([
+            getAdSupportedPlan(req.user.schoolId),
+            prisma.user.findUnique({
+                where: { id: req.user.id },
+                select: { tokenBalance: true, dailyPaperDate: true, dailyPaperCount: true }
+            })
+        ]);
+        if (!account) return res.status(404).json({ error: 'User not found.' });
+
+        const today = getPakistanDayStart();
+        const papersGeneratedToday = account.dailyPaperDate?.getTime() === today.getTime() ? account.dailyPaperCount : 0;
+        return res.json({
+            isAdSupported,
+            tokenBalance: isAdSupported ? account.tokenBalance : null,
+            papersGeneratedToday,
+            papersRemainingToday: isAdSupported ? Math.max(0, 5 - papersGeneratedToday) : null,
+            dailyLimit: isAdSupported ? 5 : null,
+            tokensPerPaper: 10,
+            tokensPerAd: 5,
+            rewardAdsAvailable: false
+        });
+    } catch (error) {
+        console.error('Failed to load paper access status:', error);
+        return res.status(500).json({ error: 'Failed to load paper access status.' });
+    }
+});
+
+app.post('/api/guest/session', authLimiter as any, async (req: any, res: any) => {
+    try {
+        const ipHash = hashGuestIp(req.ip);
+        const now = new Date();
+        const wallet = await prisma.guestWallet.create({
+            data: { ipHash, expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) }
+        });
+        const token = jwt.sign(
+            { role: 'GUEST', guestWalletId: wallet.id, ipHash },
+            JWT_SECRET,
+            { expiresIn: '30d' }
+        );
+        res.json({ token, tokenBalance: wallet.tokenBalance, rewardAdsAvailable: false });
+    } catch (error) {
+        console.error('Failed to create guest session:', error);
+        res.status(500).json({ error: 'Could not start guest paper session.' });
+    }
+});
+
+app.get('/api/guest/paper-access', authenticateGuest, async (req: any, res: any) => {
+    try {
+        const today = getPakistanDayStart();
+        const usage = await prisma.guestPaperUsage.findUnique({
+            where: { ipHash_day: { ipHash: req.guestWallet.ipHash, day: today } },
+            select: { paperCount: true }
+        });
+        const papersGeneratedToday = usage?.paperCount || 0;
+        res.json({
+            tokenBalance: req.guestWallet.tokenBalance,
+            papersGeneratedToday,
+            papersRemainingToday: Math.max(0, 3 - papersGeneratedToday),
+            dailyLimit: 3,
+            tokensPerPaper: 10,
+            tokensPerAd: 5,
+            rewardAdsAvailable: false
+        });
+    } catch (error) {
+        console.error('Failed to load guest paper access:', error);
+        res.status(500).json({ error: 'Failed to load guest paper access.' });
+    }
+});
+
+app.get('/api/guest/paper-options', authenticateGuest, questionLimiter as any, async (_req: any, res: any) => {
+    try {
+        const [classRows, subjectRows] = await Promise.all([
+            prisma.question.findMany({
+                where: { schoolId: null },
+                select: { classLevel: true },
+                distinct: ['classLevel'],
+                orderBy: { classLevel: 'asc' }
+            }),
+            prisma.question.findMany({
+                where: { schoolId: null },
+                select: { subject: true },
+                distinct: ['subject'],
+                orderBy: { subject: 'asc' }
+            })
+        ]);
+        res.json({
+            classes: classRows.map((row: any) => row.classLevel).filter(Boolean),
+            subjects: subjectRows.map((row: any) => row.subject).filter(Boolean)
+        });
+    } catch (error) {
+        console.error('Failed to load guest question-bank options:', error);
+        res.status(500).json({ error: 'Failed to load question-bank options.' });
+    }
+});
+
+app.get('/api/guest/questions', authenticateGuest, questionLimiter as any, async (req: any, res: any) => {
+    const classLevel = typeof req.query.classLevel === 'string' ? req.query.classLevel.trim() : '';
+    const subject = typeof req.query.subject === 'string' ? req.query.subject.trim() : '';
+    if (!classLevel || !subject) return res.status(400).json({ error: 'Class and subject are required.' });
+
+    try {
+        if (req.guestWallet.tokenBalance < 10) {
+            return res.status(402).json({ error: 'At least 10 verified tokens are required to access questions for a guest paper.' });
+        }
+        const usage = await prisma.guestPaperUsage.findUnique({
+            where: { ipHash_day: { ipHash: req.guestWallet.ipHash, day: getPakistanDayStart() } },
+            select: { paperCount: true }
+        });
+        if ((usage?.paperCount || 0) >= 3) {
+            return res.status(429).json({ error: 'Daily guest limit reached for this internet connection.' });
+        }
+        const questions = await prisma.question.findMany({
+            where: { schoolId: null, classLevel, subject },
+            select: {
+                id: true,
+                text: true,
+                textUrdu: true,
+                type: true,
+                subject: true,
+                classLevel: true,
+                topic: true,
+                marks: true,
+                options: true,
+                optionsUrdu: true,
+                matchingPairs: true,
+                imageUrl: true,
+                chapter: true,
+                medium: true
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100
+        });
+        res.json(questions);
+    } catch (error) {
+        console.error('Failed to load guest questions:', error);
+        res.status(500).json({ error: 'Failed to load questions from the public question bank.' });
+    }
+});
+
+app.post('/api/guest/papers', authenticateGuest, async (req: any, res: any) => {
+    const questionIds = Array.isArray(req.body.questionIds)
+        ? Array.from(new Set<string>(req.body.questionIds.filter((id: unknown): id is string => typeof id === 'string')))
+        : [];
+    if (questionIds.length === 0 || questionIds.length > 60) {
+        return res.status(400).json({ error: 'Select between 1 and 60 questions.' });
+    }
+
+    try {
+        const selected = await prisma.question.findMany({
+            where: { id: { in: questionIds }, schoolId: null },
+            select: {
+                id: true,
+                text: true,
+                textUrdu: true,
+                type: true,
+                subject: true,
+                classLevel: true,
+                topic: true,
+                marks: true,
+                options: true,
+                optionsUrdu: true,
+                matchingPairs: true,
+                imageUrl: true,
+                chapter: true,
+                medium: true
+            }
+        });
+        if (selected.length !== questionIds.length) {
+            return res.status(400).json({ error: 'One or more selected questions are unavailable.' });
+        }
+        if (selected.some((question: any) => question.classLevel !== selected[0].classLevel || question.subject !== selected[0].subject)) {
+            return res.status(400).json({ error: 'A guest paper can only contain questions from one class and subject.' });
+        }
+        const byId = new Map(selected.map((question: any) => [question.id, question]));
+        const orderedQuestions = questionIds.map(id => byId.get(id));
+        const today = getPakistanDayStart();
+        const now = new Date();
+
+        const result = await prisma.$transaction(async (tx: any) => {
+            const walletDebit = await tx.guestWallet.updateMany({
+                where: { id: req.guestWallet.id, tokenBalance: { gte: 10 }, expiresAt: { gt: now } },
+                data: { tokenBalance: { decrement: 10 } }
+            });
+            if (walletDebit.count === 0) {
+                throw new PaperAccessError('This guest paper requires 10 tokens. Rewarded ads are not available until Google Ad Manager verification is configured.', 402);
+            }
+
+            const usage = await tx.guestPaperUsage.upsert({
+                where: { ipHash_day: { ipHash: req.guestWallet.ipHash, day: today } },
+                create: { ipHash: req.guestWallet.ipHash, day: today, paperCount: 0 },
+                update: {}
+            });
+            const quota = await tx.guestPaperUsage.updateMany({
+                where: { id: usage.id, paperCount: { lt: 3 } },
+                data: { paperCount: { increment: 1 } }
+            });
+            if (quota.count === 0) {
+                throw new PaperAccessError('Daily guest limit reached: this internet connection can generate up to 3 papers per day.', 429);
+            }
+
+            await tx.guestTokenTransaction.create({
+                data: { guestWalletId: req.guestWallet.id, amount: -10, type: 'PAPER_GENERATION' }
+            });
+            const updatedWallet = await tx.guestWallet.findUnique({
+                where: { id: req.guestWallet.id },
+                select: { tokenBalance: true }
+            });
+            return updatedWallet;
+        });
+
+        res.json({
+            title: typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) || 'Guest Exam Paper' : 'Guest Exam Paper',
+            classLevel: selected[0].classLevel,
+            subject: selected[0].subject,
+            totalMarks: selected.reduce((total: number, question: any) => total + (Number(question.marks) || 0), 0),
+            questions: orderedQuestions,
+            tokenBalance: result.tokenBalance,
+            papersRemainingToday: Math.max(0, 3 - ((await prisma.guestPaperUsage.findUnique({
+                where: { ipHash_day: { ipHash: req.guestWallet.ipHash, day: today } },
+                select: { paperCount: true }
+            }))?.paperCount || 0))
+        });
+    } catch (error: any) {
+        if (error instanceof PaperAccessError) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Failed to generate guest paper:', error);
+        res.status(500).json({ error: 'Failed to generate guest paper.' });
+    }
+});
 
 // AI Health Check â€” returns key status and a test ping to Gemini
 app.get('/api/health/ai', async (req: any, res: any) => {
@@ -3494,6 +3815,10 @@ app.post('/api/papers', authenticate, async (req: any, res: any) => {
     if (!targetSchoolId) return res.status(400).json({ error: "School ID required" });
 
     const data = req.body;
+    const idempotencyKey = typeof req.headers['idempotency-key'] === 'string'
+        ? req.headers['idempotency-key'].trim()
+        : '';
+    if (idempotencyKey.length > 128) return res.status(400).json({ error: 'Invalid idempotency key.' });
     let parsedExamDate = null;
     if (data.examDate) parsedExamDate = new Date(data.examDate);
 
@@ -3506,34 +3831,97 @@ app.post('/api/papers', authenticate, async (req: any, res: any) => {
     }
 
     try {
-        const paper = await prisma.examPaper.create({
-            data: {
-                title: data.title || 'Untitled Exam',
-                subject: data.subject || 'General',
-                classLevel: data.classLevel || 'General',
-                totalMarks: Number(data.totalMarks) || 100,
-                durationMinutes: Number(data.durationMinutes) || 60,
-                questions: data.questions || [],
-                headerConfig: data.headerConfig || {},
-                structure: data.structure || {},
-                watermark: data.watermark || 'None',
-                layoutMode: data.layoutMode || 'Standard',
-                status: data.status || 'Draft',
-                examDate: parsedExamDate,
-                testType: data.testType,
-                isOnline: Boolean(data.isOnline),
-                onlineStartDate: data.onlineStartDate ? new Date(data.onlineStartDate) : null,
-                onlineEndDate: data.onlineEndDate ? new Date(data.onlineEndDate) : null,
-                languageMode: data.languageMode || data.languageMedium || 'Bilingual',
-                printConfig: data.printConfig || {},
-                schoolId: targetSchoolId,
-                userId: req.user.id,
-                createdBy: req.user.name
-            }
-        });
+        const paperData = {
+            title: data.title || 'Untitled Exam',
+            subject: data.subject || 'General',
+            classLevel: data.classLevel || 'General',
+            totalMarks: Number(data.totalMarks) || 100,
+            durationMinutes: Number(data.durationMinutes) || 60,
+            questions: data.questions || [],
+            headerConfig: data.headerConfig || {},
+            structure: data.structure || {},
+            watermark: data.watermark || 'None',
+            layoutMode: data.layoutMode || 'Standard',
+            status: data.status || 'Draft',
+            examDate: parsedExamDate,
+            testType: data.testType,
+            isOnline: Boolean(data.isOnline),
+            onlineStartDate: data.onlineStartDate ? new Date(data.onlineStartDate) : null,
+            onlineEndDate: data.onlineEndDate ? new Date(data.onlineEndDate) : null,
+            languageMode: data.languageMode || data.languageMedium || 'Bilingual',
+            printConfig: data.printConfig || {},
+            schoolId: targetSchoolId,
+            userId: req.user.id,
+            createdBy: req.user.name
+        };
+        const isAdSupported = req.user.role !== 'SUPER_ADMIN' && await getAdSupportedPlan(targetSchoolId);
+        let paper;
+
+        if (isAdSupported) {
+            if (!idempotencyKey) return res.status(400).json({ error: 'An idempotency key is required to save a token-based paper.' });
+            paper = await prisma.$transaction(async (tx: any) => {
+                const today = getPakistanDayStart();
+                const resetCount = await tx.user.updateMany({
+                    where: {
+                        id: req.user.id,
+                        OR: [{ dailyPaperDate: null }, { dailyPaperDate: { lt: today } }]
+                    },
+                    data: { dailyPaperDate: today, dailyPaperCount: 1 }
+                });
+
+                if (resetCount.count === 0) {
+                    const incrementCount = await tx.user.updateMany({
+                        where: {
+                            id: req.user.id,
+                            dailyPaperDate: today,
+                            dailyPaperCount: { lt: 5 }
+                        },
+                        data: { dailyPaperCount: { increment: 1 } }
+                    });
+                    if (incrementCount.count === 0) {
+                        throw new PaperAccessError('Daily limit reached: free accounts can generate up to 5 papers per day.', 429);
+                    }
+                }
+
+                const debit = await tx.user.updateMany({
+                    where: { id: req.user.id, tokenBalance: { gte: 10 } },
+                    data: { tokenBalance: { decrement: 10 } }
+                });
+                if (debit.count === 0) {
+                    throw new PaperAccessError('This paper requires 10 tokens. Rewarded ads are not available until Google Ad Manager verification is configured.', 402);
+                }
+
+                const createdPaper = await tx.examPaper.create({ data: paperData });
+                await tx.tokenTransaction.create({
+                    data: {
+                        userId: req.user.id,
+                        amount: -10,
+                        type: 'PAPER_GENERATION',
+                        referenceId: createdPaper.id,
+                        idempotencyKey
+                    }
+                });
+                return createdPaper;
+            });
+        } else {
+            paper = await prisma.examPaper.create({ data: paperData });
+        }
+
         await trackActivity(req, 'PAPER', `Generated Exam: ${paper.title}`);
         res.json(paper);
     } catch (e: any) {
+        if (e instanceof PaperAccessError) {
+            return res.status(e.statusCode).json({ error: e.message });
+        }
+        if (e?.code === 'P2002' && idempotencyKey) {
+            const previousCharge = await prisma.tokenTransaction.findUnique({
+                where: { userId_idempotencyKey: { userId: req.user.id, idempotencyKey } }
+            });
+            if (previousCharge?.referenceId) {
+                const existingPaper = await prisma.examPaper.findUnique({ where: { id: previousCharge.referenceId } });
+                if (existingPaper) return res.json(existingPaper);
+            }
+        }
         console.error("POST /api/papers Error:", e);
         res.status(500).json({ error: "Failed to save paper.", details: e.message });
     }
@@ -3749,8 +4137,18 @@ cron.schedule('0 * * * *', async () => {
             });
             console.log(`[CRON] 48h cleanup executed. Cleared answers JSON payload from ${result.count} old graded ExamSubmission records.`);
         }
+
+        const expiredGuestWallets = await prisma.guestWallet.deleteMany({
+            where: { expiresAt: { lt: new Date() } }
+        });
+        if (expiredGuestWallets.count > 0) {
+            console.log(`[CRON] Removed ${expiredGuestWallets.count} expired guest wallets.`);
+        }
+        await prisma.guestPaperUsage.deleteMany({
+            where: { day: { lt: getPakistanDayStart() } }
+        });
     } catch (e) {
-        console.error('[CRON] Failed to cleanup exam submissions', e);
+        console.error('[CRON] Failed to cleanup guest wallets and exam submissions', e);
     }
 });
 
